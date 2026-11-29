@@ -98,6 +98,8 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
     //   frame_age_ms   : フレームを撮ってから処理を始めるまでの時間（capture_thread=true のとき）
     //   servo_at_capture_x_deg/y : フレームを撮った時刻の指令角（整数。px3 が送った値）
     //   target_abs_x_deg/y       : 人の絶対角 = 撮影時の指令角 + 誤差。検出なしのときは空
+    //   pred_off_x_deg/y         : 予測つき PD
+    //   が誤差に足した補正（度）。無効のとき、検出なしのときは 0
     // first_frame は「DETECT に入った最初の 1 フレーム」だけ 1（以前は最初に検出するまで 1）。
     // capture_ms は「前のフレームの処理が終わってから、次のフレームを受け取るまで」の時間。
     timing_csv_ << "time_s,frame_id,provider,fp16,first_frame,capture_ms,pre_ms,infer_ms,post_ms,"
@@ -105,7 +107,7 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
                    "detected,yaw_err_deg,pitch_err_deg,cmd_x_deg,cmd_y_deg,published,"
                    "session_id,to_watch,frame_age_ms,"
                    "servo_at_capture_x_deg,servo_at_capture_y_deg,"
-                   "target_abs_x_deg,target_abs_y_deg\n";
+                   "target_abs_x_deg,target_abs_y_deg,pred_off_x_deg,pred_off_y_deg\n";
     timing_t0_ = std::chrono::steady_clock::now();
     RCLCPP_INFO(get_logger(), "px2: timing CSV -> %s", timing_csv_path.c_str());
   }
@@ -164,6 +166,28 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
   pitch_axis_.max_deg = y_max_;
   pitch_axis_.validate("pitch_axis");
   pitch_axis_.reset(0.0);
+
+  // -------------------- 予測つき PD --------------------
+  //   predict_enable : true で有効（既定 false = 今までと同じ）
+  //   predict_lead_s : 先読みの時間（秒）。シミュレーションの目安は、カメラの遅れ 60 ms で 0.10
+  //   有効にするときは servo_lag_ms も合わせて設定すること（撮影時の指令角を正しく引くため。
+  //   目安 = カメラの遅れ + シリアル + PWM 半周期 + サーボの応答 + 10 ms。シミュレーションの推定で
+  //   87 ms）
+  predict_enable_ = declare_parameter<bool>("predict_enable", false);
+  control::PredictiveParams pp;
+  pp.lead_s = declare_parameter<double>("predict_lead_s", 0.10);
+  pp.accel_sigma = declare_parameter<double>("predict_accel_sigma", 150.0);
+  pp.meas_sigma = declare_parameter<double>("predict_meas_sigma", 0.6);
+  pp.max_offset_deg = declare_parameter<double>("predict_max_offset_deg", 10.0);
+  pp.reset_after_s = declare_parameter<double>("predict_reset_after_s", 0.3);
+  predictor_ = control::PredictivePd(pp); // 値が不正なら std::invalid_argument
+  if (predict_enable_ && servo_lag_ms_ <= 0.0) {
+    RCLCPP_WARN(
+        get_logger(),
+        "px2: predict_enable=true but servo_lag_ms=0. The captured servo angle is looked up "
+        "without the camera/servo delay, so the predicted offset will be biased. "
+        "Set SERVO_LAG_MS (about 87 ms in the simulation estimate; measure it on the real unit).");
+  }
 
   // -------------------- publishers/subscribers --------------------
   {
@@ -241,6 +265,8 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
               "dead_zone=(%.1f, %.1f) deg, lost_timeout=%.2f s",
               yaw_axis_.Kp, pitch_axis_.Kp, yaw_axis_.Kd, pitch_axis_.Kd, max_step_deg,
               yaw_dead_zone_deg_, pitch_dead_zone_deg_, lost_timeout_s_);
+  RCLCPP_INFO(get_logger(), "px2: predictive PD %s (lead=%.3f s, servo_lag=%.1f ms)",
+              predict_enable_ ? "ENABLED" : "disabled", pp.lead_s, servo_lag_ms_);
 
   timer_ = create_wall_timer(50ms, std::bind(&OnnxInferenceNode::callbackInference, this));
 }
@@ -282,6 +308,7 @@ void OnnxInferenceNode::enterDetectTrackMode() {
   // 位置を 0（中央）に戻すと、最初の指令で中央へ飛ぶので、今の角度から再開する。
   yaw_axis_.resetAtServoDeg(servo_x_deg_);
   pitch_axis_.resetAtServoDeg(servo_y_deg_);
+  predictor_.reset(); // 前の追跡の速度の推定を持ち越さない
   if (use_capture_thread_) {
     // 読み取りスレッドが cap_ を使っているので、ここでカメラの設定をし直さない。
     // WATCH 中も取り出し続けているので、古いフレームは溜まっていない。展開を始めるだけでよい。
@@ -459,6 +486,8 @@ void OnnxInferenceNode::runPipelineLoop() {
 
     double yaw_err_deg = 0.0;
     double pitch_err_deg = 0.0;
+    double pred_off_x_deg = 0.0; // 予測つき PD が誤差に足した補正（無効・検出なしは 0）
+    double pred_off_y_deg = 0.0;
     bool published = false;
     bool to_watch = false;
 
@@ -477,19 +506,34 @@ void OnnxInferenceNode::runPipelineLoop() {
 
       yaw_err_deg = computeAxisErrorDeg(Axis::YAW, box);
       pitch_err_deg = computeAxisErrorDeg(Axis::PITCH, box);
-      const bool yaw_in_dead = std::abs(yaw_err_deg) < yaw_dead_zone_deg_;
-      const bool pitch_in_dead = std::abs(pitch_err_deg) < pitch_dead_zone_deg_;
+
+      // 予測つき PD: 人の絶対角（撮影時の指令角 + 誤差）から速度を推定し、先読みした分を
+      // 誤差に足してから PD に渡す。死帯の判定、D 項、増分のどれも、足したあとの誤差を使う
+      // （シミュレーションの err_offset と同じ）。CSV の yaw_err_deg / pitch_err_deg は足す前の値。
+      double ctl_yaw_err_deg = yaw_err_deg;
+      double ctl_pitch_err_deg = pitch_err_deg;
+      if (predict_enable_) {
+        const auto off =
+            predictor_.update(std::chrono::duration<double>(tp3.time_since_epoch()).count(),
+                              servo_cap_x_deg, servo_cap_y_deg, yaw_err_deg, pitch_err_deg);
+        pred_off_x_deg = off.yaw_deg;
+        pred_off_y_deg = off.pitch_deg;
+        ctl_yaw_err_deg += off.yaw_deg;
+        ctl_pitch_err_deg += off.pitch_deg;
+      }
+      const bool yaw_in_dead = std::abs(ctl_yaw_err_deg) < yaw_dead_zone_deg_;
+      const bool pitch_in_dead = std::abs(ctl_pitch_err_deg) < pitch_dead_zone_deg_;
 
       // 死帯の中: 動かさないが、誤差は覚えておく（死帯を出た瞬間に D 項が跳ねないように）
       if (yaw_in_dead) {
-        yaw_axis_.observe(yaw_err_deg);
+        yaw_axis_.observe(ctl_yaw_err_deg);
       } else {
-        servo_x_deg_ = yaw_axis_.commit(yaw_err_deg, use_d);
+        servo_x_deg_ = yaw_axis_.commit(ctl_yaw_err_deg, use_d);
       }
       if (pitch_in_dead) {
-        pitch_axis_.observe(pitch_err_deg);
+        pitch_axis_.observe(ctl_pitch_err_deg);
       } else {
-        servo_y_deg_ = pitch_axis_.commit(pitch_err_deg, use_d);
+        servo_y_deg_ = pitch_axis_.commit(ctl_pitch_err_deg, use_d);
       }
       if (!yaw_in_dead || !pitch_in_dead) {
         publishState(static_cast<float>(servo_x_deg_), static_cast<float>(servo_y_deg_));
@@ -501,6 +545,8 @@ void OnnxInferenceNode::runPipelineLoop() {
       saveFrameIfNeeded(frame, box, frame_id, "detect_");
 
     } else {
+      if (predict_enable_)
+        predictor_.onMiss(std::chrono::duration<double>(tp3.time_since_epoch()).count());
       // 最後に検出してから lost_timeout_s 秒たったら WATCH に戻る
       const double lost_s = std::chrono::duration<double>(tp3 - last_det_t_).count();
       if (lost_s >= lost_timeout_s_) {
@@ -545,6 +591,7 @@ void OnnxInferenceNode::runPipelineLoop() {
       } else {
         timing_csv_ << ','; // 検出なし: 絶対角は空
       }
+      timing_csv_ << ',' << pred_off_x_deg << ',' << pred_off_y_deg;
       timing_csv_ << '\n';
       if (++timing_rows_ % 30 == 0)
         timing_csv_.flush();

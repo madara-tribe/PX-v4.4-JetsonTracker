@@ -40,6 +40,13 @@ def generate_launch_description():
     arg_save_dir = DeclareLaunchArgument("save_dir", default_value="")
     # サーボが指令に追いつくまでの遅れ（ms）。指令角の履歴を引くときに使う
     arg_servo_lag = DeclareLaunchArgument("servo_lag_ms", default_value="0.0")
+    # 予測つき PD（人の絶対角から速度を推定し、先読みした分を誤差に足す）。既定は無効
+    arg_pred_enable = DeclareLaunchArgument("predict_enable", default_value="false")
+    arg_pred_lead = DeclareLaunchArgument("predict_lead_s", default_value="0.1")
+    arg_pred_accel = DeclareLaunchArgument("predict_accel_sigma", default_value="150.0")
+    arg_pred_meas = DeclareLaunchArgument("predict_meas_sigma", default_value="0.6")
+    arg_pred_max = DeclareLaunchArgument("predict_max_offset_deg", default_value="10.0")
+    arg_pred_reset = DeclareLaunchArgument("predict_reset_after_s", default_value="0.3")
 
     # inference backend (Jetson GPU)
     arg_ort_provider = DeclareLaunchArgument("ort_provider", default_value="tensorrt")
@@ -145,6 +152,24 @@ def generate_launch_description():
                 "servo_lag_ms": ParameterValue(
                     LaunchConfiguration("servo_lag_ms"), value_type=float
                 ),
+                "predict_enable": ParameterValue(
+                    LaunchConfiguration("predict_enable"), value_type=bool
+                ),
+                "predict_lead_s": ParameterValue(
+                    LaunchConfiguration("predict_lead_s"), value_type=float
+                ),
+                "predict_accel_sigma": ParameterValue(
+                    LaunchConfiguration("predict_accel_sigma"), value_type=float
+                ),
+                "predict_meas_sigma": ParameterValue(
+                    LaunchConfiguration("predict_meas_sigma"), value_type=float
+                ),
+                "predict_max_offset_deg": ParameterValue(
+                    LaunchConfiguration("predict_max_offset_deg"), value_type=float
+                ),
+                "predict_reset_after_s": ParameterValue(
+                    LaunchConfiguration("predict_reset_after_s"), value_type=float
+                ),
                 "ort_provider": LaunchConfiguration("ort_provider"),
                 "trt_fp16": ParameterValue(LaunchConfiguration("trt_fp16"), value_type=bool),
                 "trt_cache_dir": LaunchConfiguration("trt_cache_dir"),
@@ -203,6 +228,12 @@ def generate_launch_description():
             arg_calib_path,
             arg_save_dir,
             arg_servo_lag,
+            arg_pred_enable,
+            arg_pred_lead,
+            arg_pred_accel,
+            arg_pred_meas,
+            arg_pred_max,
+            arg_pred_reset,
             arg_ort_provider,
             arg_trt_fp16,
             arg_trt_cache_dir,

@@ -241,8 +241,36 @@ PROVIDER=trt TRT_FP16=false ./launch_px.sh     # TensorRT FP32
 | `LATEST_FRAME` | `true` = 別スレッドでカメラを読み続け、最新の 1 枚だけを使う | `true` |
 | `SAVE_DIR` | 検出画像の保存先 | `SeamlessTrack/frames` |
 | `MODEL_PATH` / `CALIB_PATH` | モデルと校正ファイル（空なら `install/px2/share/px2/weights/`） | 空 |
-| `SERVO_LAG_MS` | サーボが指令に追いつくまでの遅れ（ms）。CSV の `servo_at_capture_*` に使う | `0.0` |
+| `SERVO_LAG_MS` | サーボが指令に追いつくまでの遅れ（ms）。CSV の `servo_at_capture_*` に使う。`PREDICT=true` のときは制御にも効く | `0.0`（`PREDICT=true` で未指定なら `87.0`） |
+| `PREDICT` | `true` = 予測つき PD（人の絶対角から速度を推定し、先読みした分を誤差に足す） | `false` |
+| `PREDICT_LEAD_S` | 先読みの時間（秒）。シミュレーションの調整結果: 遅れ 60〜80 ms で 0.10、120 ms で 0.13、160 ms で 0.22 | `0.1` |
 | `REWAKE_DELAY_MS` | WATCH に戻ってから、PIR が HIGH のままでも再起動しない時間（ms） | `1000` |
+
+### 予測つき PD（`PREDICT=true`）
+
+人の「絶対角」（撮影時の指令角 + 誤差）をカルマンフィルタで追い、推定した速度 × `PREDICT_LEAD_S` を誤差に足してから PD に渡す。PD の式（Kp・Kd・死帯・`MAX_STEP`）は変わらない。`PREDICT=false`（既定）なら今までと同じ動き。
+
+```bash
+# 🐳 今の PD と比べる（同じ動き方を 2 回、記録を分ける）
+TIMING_CSV=bench/results/live_s2_pd.csv   PROVIDER=trt ./launch_px.sh
+TIMING_CSV=bench/results/live_s2_pred.csv PREDICT=true PROVIDER=trt ./launch_px.sh
+# 🖥 集計（px-mujoco 側。CSV を Mac に持ってきてから）
+python -m pxsim real --csv live_s2_pd.csv
+python -m pxsim real --csv live_s2_pred.csv
+```
+
+- `SERVO_LAG_MS` は、撮影した時刻の指令角を引くための遅れ。カメラの遅れ + シリアル + PWM の半周期 + サーボの応答 + 10 ms が目安で、シミュレーションの推定は 87 ms。段階 3 で実機の遅れを測ったら置き換える（`PREDICT=true` で未指定のときの 87 は、その推定値）
+- CSV の末尾に `pred_off_x_deg` / `pred_off_y_deg`（誤差に足した補正）が付く。`yaw_err_deg` / `pitch_err_deg` は足す前の値
+- 起動ログに `px2: predictive PD ENABLED (lead=..., servo_lag=... ms)` が出る。`servo_lag_ms` が 0 のまま有効にすると警告が出る
+- Python（px-mujoco の `PredictivePD`）と同じ値を出すことの確認: `colcon test --packages-select px2`、または下の手順
+
+```bash
+# 🖥 / 🐳 ROS なしで確認できる
+g++ -std=c++17 -O2 -Iinclude tests/predictive_pd_parity.cpp -o /tmp/ppp   # 場所: SeamlessTrack/src/px2
+/tmp/ppp tests/data/predictive_pd_golden_*.csv                            # OK が 3 行出る
+# px-mujoco の PredictivePD を変えたら、正解データを作り直す
+python tests/gen_predictive_pd_golden.py /path/to/px-mujoco-main
+```
 
 ### PIR を使わずに確認（別の端末から）
 ```bash

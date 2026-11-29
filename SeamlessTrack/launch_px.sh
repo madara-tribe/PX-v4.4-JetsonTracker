@@ -26,7 +26,14 @@
 #                   そのときは 2 にする
 #    LATEST_FRAME   true = 別スレッドでカメラを読み続け、最新の 1 枚だけを使う（既定）
 #                   false = 以前と同じ読み方
-#    SERVO_LAG_MS   サーボが指令に追いつくまでの遅れ（ms）。CSV の servo_at_capture_* に効く
+#    SERVO_LAG_MS   サーボが指令に追いつくまでの遅れ（ms）。CSV の servo_at_capture_* に効く。
+#                   PREDICT=true のときは制御にも効く（撮影時の指令角を引く）。
+#                   カメラの遅れ + シリアル + PWM 半周期 + サーボの応答 + 10 ms が目安
+#                   （シミュレーションの推定で 87 ms。実機を測ったら置き換える）
+#    PREDICT        true = 予測つき PD（人の絶対角から速度を推定し、先読みした分を誤差に足す）。
+#                   既定は false（今までと同じ）。true で SERVO_LAG_MS が未指定なら 87 にする
+#    PREDICT_LEAD_S 先読みの時間（秒、既定 0.1）。シミュレーションの調整結果: 遅れ 60〜80 ms で 0.10、
+#                   120 ms で 0.13、160 ms で 0.22（カメラの遅れが長いほど長くする）
 #    REWAKE_DELAY_MS  WATCH に戻ってから、PIR が HIGH のままでも再起動しない時間（ms）
 #    SAVE_DIR       検出画像の保存先（既定は このスクリプトの場所/frames）
 #    MODEL_PATH / CALIB_PATH  モデルと校正ファイル（空なら install/px2/share/px2/weights/）
@@ -49,7 +56,13 @@ ACTIVE_H="${ACTIVE_H:-1080}"
 ACTIVE_FPS="${ACTIVE_FPS:-30.0}"
 CAP_BUFFER="${CAP_BUFFER:-1}"
 LATEST_FRAME="${LATEST_FRAME:-true}"
-SERVO_LAG_MS="${SERVO_LAG_MS:-0.0}"
+PREDICT="${PREDICT:-false}"           # true = 予測つき PD
+PREDICT_LEAD_S="${PREDICT_LEAD_S:-0.1}"
+if [[ "${PREDICT}" == "true" ]]; then
+  SERVO_LAG_MS="${SERVO_LAG_MS:-87.0}"  # シミュレーションの推定値。実機を測ったら SERVO_LAG_MS で上書きする
+else
+  SERVO_LAG_MS="${SERVO_LAG_MS:-0.0}"
+fi
 REWAKE_DELAY_MS="${REWAKE_DELAY_MS:-1000}"
 MODEL_PATH="${MODEL_PATH:-}"
 CALIB_PATH="${CALIB_PATH:-}"
@@ -67,6 +80,7 @@ if [[ "${PROVIDER}" == "trt" && -z "${TRT_ENGINE}" ]]; then
 fi
 [[ -n "${TRT_ENGINE}" ]] && echo "INFO: TensorRT engine = ${TRT_ENGINE}"
 echo "INFO: control KP=${KP} KD=${KD} MAX_STEP=${MAX_STEP} DEAD_ZONE=${DEAD_ZONE} LOST_TIMEOUT=${LOST_TIMEOUT}"
+echo "INFO: predict=${PREDICT} predict_lead_s=${PREDICT_LEAD_S} servo_lag_ms=${SERVO_LAG_MS}"
 echo "INFO: camera ${ACTIVE_W}x${ACTIVE_H} @ ${ACTIVE_FPS} buffer=${CAP_BUFFER} latest_frame=${LATEST_FRAME} save_frames=${SAVE_FRAMES}"
 
 # ros2 launch は空の値（name:=）を受け付けないので、値があるときだけ渡す
@@ -94,6 +108,8 @@ ros2 launch px3_launch px3_system_launch.py \
   capture_thread:=${LATEST_FRAME} \
   save_dir:=${SAVE_DIR} \
   servo_lag_ms:=${SERVO_LAG_MS} \
+  predict_enable:=${PREDICT} \
+  predict_lead_s:=${PREDICT_LEAD_S} \
   rewake_delay_ms:=${REWAKE_DELAY_MS} \
   lost_timeout_s:=${LOST_TIMEOUT} \
   conf_threshold:=0.25 \

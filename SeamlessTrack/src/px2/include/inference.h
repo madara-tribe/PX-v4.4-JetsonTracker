@@ -33,6 +33,7 @@
 // --- Project ---
 #include "control/axis_pd_controller.hpp"
 #include "control/command_history.hpp"
+#include "control/predictive_pd.hpp"
 #include "vision/bbox_geometry.hpp"
 #include "vision/camera_calibration.hpp"
 #include "vision/capture_settings.hpp"
@@ -131,6 +132,11 @@ private:
   // サーボが指令に追いつくまでの遅れ（ms）。履歴を引く時刻をこの分だけ前にずらす
   double servo_lag_ms_ = 0.0;
   vision::CameraCalib calib_;
+
+  // 予測つき PD（パラメータ predict_enable。false なら今までと同じ動き）。
+  // 人の絶対角（撮影時の指令角 + 誤差）をカルマンフィルタに通し、先読みした分を誤差に足す。
+  bool predict_enable_ = false;
+  control::PredictivePd predictor_;
 
   // ===== Control params =====
   bool save_frames_ = false;

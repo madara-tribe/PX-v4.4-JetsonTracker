@@ -157,4 +157,15 @@ install(
   DESTINATION share/${PROJECT_NAME}/weights
 )
 
+# ---- 予測つき PD の一致テスト（ROS / OpenCV 不要。colcon test で動く）----
+#   Python（px-mujoco の PredictivePD）の出力を記録した CSV と、C++ の出力を比べる
+if(BUILD_TESTING)
+  enable_testing()
+  add_executable(predictive_pd_parity tests/predictive_pd_parity.cpp)
+  target_compile_features(predictive_pd_parity PUBLIC cxx_std_17)
+  target_include_directories(predictive_pd_parity PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  file(GLOB PX_PRED_GOLDEN ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/predictive_pd_golden_*.csv)
+  add_test(NAME predictive_pd_parity COMMAND predictive_pd_parity ${PX_PRED_GOLDEN})
+endif()
+
 ament_package()

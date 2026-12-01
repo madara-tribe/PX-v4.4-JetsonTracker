@@ -4,7 +4,7 @@
 # ============================================================
 echo "== camera (32e4:9230)"; lsusb | grep 32e4 || echo "NG: カメラが見つかりません"
 echo "== udev symlink"; ls -l /dev/video/pir_camera 2>/dev/null || echo "NG: sudo ./Docker/pir_setup_udev/setup_udev.sh"
-echo "== Arduino"; ls /dev/ttyACM* /dev/ttyUSB* 2>/dev/null || echo "NG: Arduino が見つかりません"
+echo "== Arduino"; ls /dev/ttyACM* 2>/dev/null || ls /dev/ttyUSB* 2>/dev/null || echo "NG: Arduino が見つかりません"
 echo "== groups"; id -nG | tr ' ' '\n' | grep -E "^(docker|dialout|video)$" | tr '\n' ' '; echo
 echo "== docker runtime"; docker info 2>/dev/null | grep -i runtimes || echo "NG: docker"
 echo "== images"; docker images | grep px-jetson || echo "NG: px-jetson イメージがありません（cd Docker && make）"

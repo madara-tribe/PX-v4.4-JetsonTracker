@@ -30,11 +30,9 @@ SeamlessTrack/     ROS 2 workspace (mounted at /ros2_ws/work in the container)
   bench/           Inference benchmarks
   engines/         TensorRT engines (not tracked by git)
 scripts/           Host-side helpers for the Jetson (setup, performance mode, image backup, ...)
-calibration/       PIR / servo / camera checks and calibration (run on the Jetson host)
-camera_calib_kit/  Tools to generate the camera intrinsics (calib_result_ir.yaml)
+calibration/       PIR / servo checks and camera intrinsics (calib_result_ir.yaml) tools (run on the Jetson host; run_camera_calib.sh)
 ci_checks/         CI checks (run_local.sh runs them locally)
 docs/              Wiring, build log, experiment data, command reference
-PX4.3_archive/     Files no longer used since PX4.3
 ```
 
 ---
@@ -119,16 +117,18 @@ PROVIDER=trt TRT_FP16=false ./launch_px.sh    # GPU: TensorRT FP32
 | `TRT_ENGINE` | Engine file to use (empty = pick from `engines/` automatically) | empty |
 | `SAVE_FRAMES` | Save each detected frame as a PNG (one per frame; slows the loop) | `false` |
 | `TIMING_CSV` | Write per-frame timings, errors, and commanded angles to a CSV file | empty |
-| `KP` / `KD` | PD gains (both axes). `KP` acts as an integral gain and `KD` as a proportional gain. Measure the delay before raising `KP` | `0.3` / `0.3` |
+| `KP` / `KD` | PD gains (both axes). `KP` acts as an integral gain and `KD` as a proportional gain. Its effect scales with the frame rate (0.15 at 30 fps = 0.3 at 15 fps). Measure the delay before raising `KP` | `0.15` / `0.3` |
 | `MAX_STEP` | Largest move per frame (degrees) | `3.0` |
 | `DEAD_ZONE` | Dead zone (degrees). Keep at 1.0 or more while commands are integers | `1.0` |
 | `LOST_TIMEOUT` | Seconds without a detection before returning to WATCH | `1.0` |
 | `ACTIVE_W` / `ACTIVE_H` / `ACTIVE_FPS` | Camera capture mode | `1920` / `1080` / `30.0` |
-| `CAP_BUFFER` | Frames buffered by the camera driver (0 = leave as is). Use 2 if the frame rate halves | `1` |
+| `CAP_BUFFER` | Frames buffered by the camera driver (0 = leave as is). With 1 this camera drops every other frame (about 15 fps) | `2` |
+| `CAM_FIXED_FPS` | `true` = run `v4l2-ctl ... exposure_dynamic_framerate=0` before launch so the frame rate does not drop in the dark | `true` |
+| `CAMERA_DEV` | Camera device | `/dev/video/pir_camera` |
 | `LATEST_FRAME` | `true` = read the camera in a separate thread and use only the newest frame | `true` |
 | `SAVE_DIR` | Where detected frames are saved | `SeamlessTrack/frames` |
 | `MODEL_PATH` / `CALIB_PATH` | Model and calibration files (empty = `install/px2/share/px2/weights/`) | empty |
-| `SERVO_LAG_MS` | Servo lag in ms, used for the `servo_at_capture_*` CSV columns | `0.0` |
+| `SERVO_LAG_MS` | Delay from capture until the servo moves (ms), used for the `servo_at_capture_*` CSV columns | `0.0` (`167.0` if `PREDICT=true` and unset) |
 | `REWAKE_DELAY_MS` | After returning to WATCH, do not wake again for this long even if the PIR stays HIGH | `1000` |
 
 To test the camera, inference and servos without the PIR sensor, see "Checking the wiring" in [docs/WIRING.md](docs/WIRING.md).
@@ -189,9 +189,7 @@ Run the same checks locally: `./ci_checks/run_local.sh` (`--fix` applies formatt
 | [docs/02_experiment_data.md](docs/02_experiment_data.md) | Environment, benchmark results, error list |
 | [docs/03_commands.md](docs/03_commands.md) | Command reference by task |
 | [docs/04_fix_log_2026-11-19.md](docs/04_fix_log_2026-11-19.md) | Record of fixes F01–F27: behavior changes, where each fix is, checklist (Japanese) |
-| [docs/04_fix_patch_2026-11-19.patch](docs/04_fix_patch_2026-11-19.patch) | Diff against the 2026-11-18 code (fixes F01–F27) |
 | [docs/05_roadmap_2026-11-19.md](docs/05_roadmap_2026-11-19.md) | Improvement roadmap: issues, done and open fixes, next stages (Japanese) |
 | [docs/06_review_of_fixes_F01-F17.md](docs/06_review_of_fixes_F01-F17.md) | Review of fixes F01–F17 and how each point was handled (Japanese) |
-| [PX4.3_archive/README.md](PX4.3_archive/README.md) | Files moved out in PX4.4 and how to restore them |
 
 The documents in `docs/` are written in Japanese.

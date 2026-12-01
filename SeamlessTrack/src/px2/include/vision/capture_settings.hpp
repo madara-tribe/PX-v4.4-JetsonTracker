@@ -5,8 +5,9 @@
 
 namespace vision::capture {
 
-// buffer_size: カメラ側に溜めるフレーム数。1 にすると古いフレームが溜まりにくい。
-//              0 以下なら指定しない（ドライバの既定値のまま）。
+// buffer_size: カメラ側に溜めるフレーム数。0 以下なら指定しない（ドライバの既定値のまま）。
+//              1 にすると、受け取ったフレームを処理している間に届いた次のフレームの置き場所がなく、
+//              1 フレームおきに捨てられて fps が半分になる（2026-12-01 の計測。既定は 2）。
 inline bool applyCameraSettingsToCap(cv::VideoCapture& cap, const rclcpp::Logger& logger, int width,
                                      int height, double fps, int buffer_size = 0) {
   if (!cap.isOpened()) {

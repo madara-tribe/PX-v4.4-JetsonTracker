@@ -30,8 +30,8 @@ def generate_launch_description():
     arg_active_w = DeclareLaunchArgument("active_width", default_value="1920")
     arg_active_h = DeclareLaunchArgument("active_height", default_value="1080")
     arg_active_f = DeclareLaunchArgument("active_fps", default_value="30.0")
-    # カメラ側に溜めるフレーム数（1 = 古いフレームを溜めない）
-    arg_cap_buf = DeclareLaunchArgument("capture_buffer_size", default_value="1")
+    # カメラ側に溜めるフレーム数。1 だと 1 フレームおきに捨てられて fps が半分になる（2026-12-01 の計測）
+    arg_cap_buf = DeclareLaunchArgument("capture_buffer_size", default_value="2")
     # true: 別スレッドでカメラを読み続け、最新の 1 枚だけを使う
     arg_cap_thread = DeclareLaunchArgument("capture_thread", default_value="true")
     # ファイルの場所（空なら share/px2/weights/ と /tmp/px2_frames を使う）
@@ -75,10 +75,11 @@ def generate_launch_description():
 
     # PD controller gains and step limit
     #   kd_* は「1 フレームあたりの誤差の変化」に掛ける（dt では割らない）
+    #   kp_* は効き方が fps に比例する。30 fps では 0.15（launch_px.sh の既定と同じ）
     arg_max_step = DeclareLaunchArgument("max_step_deg", default_value="3.0")
-    arg_kp_yaw = DeclareLaunchArgument("kp_yaw", default_value="0.3")
+    arg_kp_yaw = DeclareLaunchArgument("kp_yaw", default_value="0.15")
     arg_kd_yaw = DeclareLaunchArgument("kd_yaw", default_value="0.3")
-    arg_kp_pitch = DeclareLaunchArgument("kp_pitch", default_value="0.3")
+    arg_kp_pitch = DeclareLaunchArgument("kp_pitch", default_value="0.15")
     arg_kd_pitch = DeclareLaunchArgument("kd_pitch", default_value="0.3")
     # 死帯（度）。サーボへの指令が整数のうちは 1.0 未満にしない
     arg_dz_yaw = DeclareLaunchArgument("dead_zone_yaw_deg", default_value="1.0")

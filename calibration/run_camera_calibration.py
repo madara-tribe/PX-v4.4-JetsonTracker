@@ -69,6 +69,14 @@ def parse_args() -> argparse.Namespace:
         default=1.0,
         help="warn if final RMS reprojection error (px) exceeds this",
     )
+    p.add_argument(
+        "--model",
+        choices=["default", "stable"],
+        default="default",
+        help="default = 従来どおり(fx, fy, k1,k2,p1,p2,k3 をすべて推定)。"
+        "stable = fx=fy に固定、接線歪み 0、k3=0(広角で画面の端が足りないとき、"
+        "焦点距離と歪みが互いに補い合って fx が狂うのを防ぐ)",
+    )
     return p.parse_args()
 
 
@@ -150,15 +158,31 @@ def main() -> None:
     assert image_size is not None
     print(f"\nRunning cv2.calibrateCamera() with {n_used} image(s), image_size={image_size} ...")
 
-    rms, K, D, rvecs, tvecs = cv2.calibrateCamera(objpoints, imgpoints, image_size, None, None)
+    K0 = None
+    cal_flags = 0
+    if args.model == "stable":
+        f0 = 0.8 * image_size[0]  # 初期値(画角 約 64°)。fx=fy に固定するので、比だけが効く
+        K0 = np.array(
+            [[f0, 0.0, image_size[0] / 2.0], [0.0, f0, image_size[1] / 2.0], [0.0, 0.0, 1.0]]
+        )
+        cal_flags = (
+            cv2.CALIB_USE_INTRINSIC_GUESS
+            | cv2.CALIB_FIX_ASPECT_RATIO
+            | cv2.CALIB_ZERO_TANGENT_DIST
+            | cv2.CALIB_FIX_K3
+        )
+    rms, K, D, rvecs, tvecs = cv2.calibrateCamera(
+        objpoints, imgpoints, image_size, K0, None, flags=cal_flags
+    )
 
     # per-view reprojection error (matches the "per_view_errors" field convention
     # used in the existing day-camera calib_result.yaml)
     per_view_errors = []
     for i in range(n_used):
         proj, _ = cv2.projectPoints(objpoints[i], rvecs[i], tvecs[i], K, D)
-        err = cv2.norm(imgpoints[i], proj, cv2.NORM_L2) / len(proj)
-        per_view_errors.append(err)
+        # 1 点あたりの RMS(px)。以前は L2 ノルムを点数で割っていて、RMS より約 √点数 倍小さく見えた
+        d = imgpoints[i].reshape(-1, 2) - proj.reshape(-1, 2)
+        per_view_errors.append(float(np.sqrt(np.mean(np.sum(d * d, axis=1)))))
     per_view_errors = np.array(per_view_errors, dtype=np.float32).reshape(-1, 1)
 
     print(f"\nRMS reprojection error: {rms:.4f} px")
@@ -185,6 +209,25 @@ def main() -> None:
         fs.write("", name)
     fs.endWriteStruct()
     fs.release()
+
+    # 校正の健全さの目安(合っていなくても書き出しは止めない。警告だけ出す)
+    fx, fy, cx, cy = K[0, 0], K[1, 1], K[0, 2], K[1, 2]
+    hfov = np.degrees(2 * np.arctan(image_size[0] / 2 / fx))
+    worst = float(per_view_errors.max())
+    print(
+        f"\nmodel={args.model}  hfov={hfov:.1f} deg  fx/fy={fx / fy:.3f}  worst view RMS={worst:.2f} px"
+    )
+    if abs(fx / fy - 1.0) > 0.03:
+        print(
+            "WARNING: fx と fy が 3% 以上違う。正方画素のカメラでは普通起きない(撮影に偏りがあるか、検出が狂っている)"
+        )
+    if (
+        abs(cx - image_size[0] / 2) > 0.1 * image_size[0]
+        or abs(cy - image_size[1] / 2) > 0.1 * image_size[1]
+    ):
+        print("WARNING: 主点が画像の中心から 10% 以上ずれている")
+    if worst > 3.0 * max(rms, 1e-6):
+        print("WARNING: 1 枚だけ誤差が大きい。その画像(per_view_errors)を外して撮り直すとよい")
 
     print(f"\nWrote {out_path}")
     print(

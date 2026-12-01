@@ -29,11 +29,9 @@ SeamlessTrack/     ROS 2 ワークスペース（コンテナ内で /ros2_ws/wor
   bench/           推論速度の計測
   engines/         TensorRT エンジン（git に入れない）
 scripts/           Jetson 本体で使うスクリプト（初期設定、性能モード、イメージ保存 など）
-calibration/       PIR・サーボ・カメラの確認とキャリブレーション（Jetson 本体で実行）
-camera_calib_kit/  カメラの内部パラメータ（calib_result_ir.yaml）を作る道具
+calibration/       PIR・サーボの確認と、カメラの内部パラメータ（calib_result_ir.yaml）を作る道具（Jetson 本体で実行。run_camera_calib.sh）
 ci_checks/         CI のチェック（run_local.sh で手元でも実行できる）
 docs/              配線、構築ログ、実験データ、コマンド集
-PX4.3_archive/     PX4.3 から使わなくなったもの
 ```
 
 ---
@@ -118,16 +116,18 @@ PROVIDER=trt TRT_FP16=false ./launch_px.sh    # GPU: TensorRT FP32
 | `TRT_ENGINE` | 使うエンジン（空なら `engines/` を自動で使う） | 空 |
 | `SAVE_FRAMES` | 検出したフレームを PNG で保存する（1 フレーム 1 枚。ループが遅くなる） | `false` |
 | `TIMING_CSV` | 1 フレームごとの時間・誤差・指令角を CSV に書く | 空 |
-| `KP` / `KD` | PD ゲイン（両軸共通）。`KP` は実質的に積分、`KD` は実質的に比例として効く。`KP` を上げる前に遅延を測ること | `0.3` / `0.3` |
+| `KP` / `KD` | PD ゲイン（両軸共通）。`KP` は実質的に積分、`KD` は実質的に比例として効く。`KP` の効き方は fps に比例する（30 fps で 0.15 = 15 fps で 0.3 と同じ）。`KP` を上げる前に遅延を測ること | `0.15` / `0.3` |
 | `MAX_STEP` | 1 フレームで動かす最大量（度） | `3.0` |
 | `DEAD_ZONE` | 死帯（度）。指令が整数のうちは 1.0 未満にしない | `1.0` |
 | `LOST_TIMEOUT` | 見失ってから WATCH に戻るまでの時間（秒） | `1.0` |
 | `ACTIVE_W` / `ACTIVE_H` / `ACTIVE_FPS` | カメラの取り込み | `1920` / `1080` / `30.0` |
-| `CAP_BUFFER` | カメラ側に溜めるフレーム数（0 = 指定しない）。fps が半分になるカメラでは 2 | `1` |
+| `CAP_BUFFER` | カメラ側に溜めるフレーム数（0 = 指定しない）。1 だとこのカメラは 1 フレームおき（約 15 fps）になる | `2` |
+| `CAM_FIXED_FPS` | `true` = 起動前に `v4l2-ctl` で `exposure_dynamic_framerate=0`（暗いときに fps が落ちないように） | `true` |
+| `CAMERA_DEV` | カメラのデバイス | `/dev/video/pir_camera` |
 | `LATEST_FRAME` | `true` = 別スレッドでカメラを読み続け、最新の 1 枚だけを使う | `true` |
 | `SAVE_DIR` | 検出画像の保存先 | `SeamlessTrack/frames` |
 | `MODEL_PATH` / `CALIB_PATH` | モデルと校正ファイル（空なら `install/px2/share/px2/weights/`） | 空 |
-| `SERVO_LAG_MS` | サーボが指令に追いつくまでの遅れ（ms）。CSV の `servo_at_capture_*` に使う | `0.0` |
+| `SERVO_LAG_MS` | 撮影からサーボが動くまでの遅れ（ms）。CSV の `servo_at_capture_*` に使う | `0.0`（`PREDICT=true` で未指定なら `167.0`） |
 | `REWAKE_DELAY_MS` | WATCH に戻ってから、PIR が HIGH のままでも再起動しない時間（ms） | `1000` |
 
 PIR を使わずにカメラ・推論・サーボだけ確かめるときは、[docs/WIRING.md](docs/WIRING.md) の「配線の確認手順」を参照。
@@ -186,7 +186,5 @@ Tailscale と SSH で、どのネットワークからでも入れる。VNC は 
 | [docs/02_experiment_data.md](docs/02_experiment_data.md) | 環境・計測結果・エラー一覧 |
 | [docs/03_commands.md](docs/03_commands.md) | 用途別のコマンド集 |
 | [docs/04_fix_log_2026-11-19.md](docs/04_fix_log_2026-11-19.md) | 修正 F01〜F27 の記録（動きが変わった点、修正箇所、確認項目） |
-| [docs/04_fix_patch_2026-11-19.patch](docs/04_fix_patch_2026-11-19.patch) | 2026-11-18 のコードに対する差分（修正 F01〜F27） |
 | [docs/05_roadmap_2026-11-19.md](docs/05_roadmap_2026-11-19.md) | 改良ロードマップ（課題、対応済み・未対応の修正、今後の段階） |
 | [docs/06_review_of_fixes_F01-F17.md](docs/06_review_of_fixes_F01-F17.md) | 修正 F01〜F17 のレビュー結果と、その対応 |
-| [PX4.3_archive/README.md](PX4.3_archive/README.md) | 使わなくなったものと戻し方 |

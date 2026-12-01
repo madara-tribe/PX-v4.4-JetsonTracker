@@ -38,7 +38,7 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
   active_fps_ =
       declare_parameter<double>("active_fps", 30.0); // メンバへ代入（DETECT時も同値を使用）
 
-  capture_buffer_size_ = declare_parameter<int>("capture_buffer_size", 1);
+  capture_buffer_size_ = declare_parameter<int>("capture_buffer_size", 2);
   // true: 別スレッドで読み続け、最新の 1 枚だけを使う。false: 以前と同じ（処理スレッドで読む）
   use_capture_thread_ = declare_parameter<bool>("capture_thread", true);
 
@@ -137,10 +137,12 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
   //   max_step_deg : 1 フレームで動かす最大量（度）。launch の既定値と同じ 3.0
   //   kd_*         : 「1 フレームあたりの誤差の変化」に掛ける（dt では割らない）。
   //                  以前の Kd=0.2（dt で割る）は 30 Hz で 6.0 相当だった
+  //   kp_*         : 毎フレーム足し込むので、効き方は fps に比例する。30 fps では 0.15
+  //                  （15 fps のときの 0.3 と同じ効き。0.3 のままだと左右に揺れる。2026-12-01）
   const double max_step_deg = declare_parameter<double>("max_step_deg", 3.0);
-  const double kp_yaw = declare_parameter<double>("kp_yaw", 0.3);
+  const double kp_yaw = declare_parameter<double>("kp_yaw", 0.15);
   const double kd_yaw = declare_parameter<double>("kd_yaw", 0.3);
-  const double kp_pitch = declare_parameter<double>("kp_pitch", 0.3);
+  const double kp_pitch = declare_parameter<double>("kp_pitch", 0.15);
   const double kd_pitch = declare_parameter<double>("kd_pitch", 0.3);
 
   yaw_dead_zone_deg_ = declare_parameter<double>("dead_zone_yaw_deg", 1.0);

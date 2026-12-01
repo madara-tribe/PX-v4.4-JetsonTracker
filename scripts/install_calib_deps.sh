@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ============================================================
 #  scripts/install_calib_deps.sh — キャリブレーション用ライブラリ（ホスト）
-#    calibration/*.py と camera_calib_kit/*.py を Jetson 本体で動かすため
+#    calibration/*.py を Jetson 本体で動かすため
 # ============================================================
 set -euo pipefail
 sudo apt-get update

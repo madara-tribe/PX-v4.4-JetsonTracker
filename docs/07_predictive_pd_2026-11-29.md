@@ -10,7 +10,7 @@ px-mujoco の `pxrl/baselines.py` の `PredictivePD` を、px2 に移した。**
 | `src/px2/src/inference.cpp` | パラメータ 6 個の宣言、DETECT に入るときの初期化、検出したフレームで補正を誤差に足してから PD へ、検出しないフレームで `onMiss`、CSV に 2 列 |
 | `src/px2/include/inference.h` | メンバ `predict_enable_`、`predictor_` |
 | `src/px3_launch/launch/px3_system_launch.py` | launch 引数 6 個（`predict_*`） |
-| `launch_px.sh` | `PREDICT`、`PREDICT_LEAD_S`。`PREDICT=true` で `SERVO_LAG_MS` が未指定なら 87 |
+| `launch_px.sh` | `PREDICT`、`PREDICT_LEAD_S`。`PREDICT=true` で `SERVO_LAG_MS` が未指定なら 167（2026-12-01 に 87 から変更） |
 | `src/px2/tests/`（新規） | Python との一致テスト（`predictive_pd_parity.cpp`、正解データ 3 つ、作り直しの `gen_predictive_pd_golden.py`） |
 | `src/px2/CMakeLists.txt` | `BUILD_TESTING` のときだけ一致テストをビルドして登録 |
 
@@ -45,3 +45,10 @@ Kp / Kd / 死帯は、遅れ 60〜80 ms では今の値（0.3 / 0.3 / 1.0）の�
 - **Jetson での colcon ビルドと実機の動作。** この環境には ROS 2、ONNX Runtime、TensorRT が無く、`inference.cpp` 全体はコンパイルしていない（ヘッダ単体と一致テストだけコンパイルした）。最初に Jetson で `./build_px.sh` が通ることを確かめる
 - シミュレーションの結果（S2・S3 で今の PD より小さいずれ）が、実機でも出るか。シミュレーションは実機で照合していない
 - `servo_lag_ms` と `predict_lead_s` の実機での値
+
+## 2026-12-01 の追記
+
+- 実機は 30 fps（ループ 31 Hz）になり、Kp の既定を 0.15 にした（0.3 では左右に揺れた）。Kd 0.3、死帯 1.0 はそのまま
+- 実測の遅れ: STEP の遅れ合計 約 200 ms（シミュレーションは camera.latency_ms 140 で 210 ms）。上の表では 160 ms の行（lead 0.22、Kp 0.14）が近い
+- `SERVO_LAG_MS` の既定（`PREDICT=true` のとき）を 87 → 167 にした（カメラの遅れ 60 → 140 に置き換え）
+- `PREDICT=true` を実機で試すのは、px-mujoco で遅れ 140 ms の Optuna をやり直し、`PREDICT_LEAD_S` を決めてから

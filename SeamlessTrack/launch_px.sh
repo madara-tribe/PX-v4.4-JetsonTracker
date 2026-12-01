@@ -21,9 +21,14 @@
 #    DEAD_ZONE      死帯（度、両軸共通）
 #    LOST_TIMEOUT   見失ってから WATCH に戻るまでの時間（秒）
 #    ACTIVE_W / ACTIVE_H / ACTIVE_FPS   カメラの取り込み（例: ACTIVE_W=1280 ACTIVE_H=720）
-#    CAP_BUFFER     カメラ側に溜めるフレーム数（1 = 古いフレームを溜めない。0 = 指定しない）
-#                   カメラによっては 1 で fps が半分になる（計測 CSV の loop_ms が約 66 ms）。
-#                   そのときは 2 にする
+#    CAP_BUFFER     カメラ側に溜めるフレーム数（既定 2。0 = 指定しない）
+#                   1 にすると fps が半分になる（2026-12-01 の計測: ELP の IR カメラ、1920x1080 MJPG で
+#                   buffer=1 は loop 約 67 ms = 15 Hz、buffer=2 は約 32 ms = 30 Hz。age はどちらも 0.7 ms）。
+#                   px2 が 1 つのバッファを使っている間に届いたフレームは置き場所がなく捨てられるため。
+#                   LATEST_FRAME=true なら別スレッドが読み続けるので、2 にしても古いフレームは溜まらない
+#    CAM_FIXED_FPS  true = 起動前に v4l2-ctl で exposure_dynamic_framerate=0 にする（既定）。
+#                   暗い所で自動露出がフレームの間隔を延ばして fps が落ちるのを防ぐ。
+#                   再起動やカメラの抜き差しで戻るので、毎回起動時に設定する。v4l2-ctl が無ければ飛ばす
 #    LATEST_FRAME   true = 別スレッドでカメラを読み続け、最新の 1 枚だけを使う（既定）
 #                   false = 以前と同じ読み方
 #    SERVO_LAG_MS   サーボが指令に追いつくまでの遅れ（ms）。CSV の servo_at_capture_* に効く。
@@ -46,7 +51,7 @@ TRT_ENGINE="${TRT_ENGINE:-}"          # 使う .engine（空なら engines/ を�
 SAVE_FRAMES="${SAVE_FRAMES:-false}"   # true にすると検出フレームごとに PNG を 1 枚保存（ループが遅くなる）
 TIMING_CSV="${TIMING_CSV:-}"          # 計測 CSV の出力先（空なら書かない）
 
-KP="${KP:-0.3}"
+KP="${KP:-0.15}"
 KD="${KD:-0.3}"
 MAX_STEP="${MAX_STEP:-3.0}"
 DEAD_ZONE="${DEAD_ZONE:-1.0}"
@@ -54,12 +59,16 @@ LOST_TIMEOUT="${LOST_TIMEOUT:-1.0}"
 ACTIVE_W="${ACTIVE_W:-1920}"
 ACTIVE_H="${ACTIVE_H:-1080}"
 ACTIVE_FPS="${ACTIVE_FPS:-30.0}"
-CAP_BUFFER="${CAP_BUFFER:-1}"
+CAP_BUFFER="${CAP_BUFFER:-2}"
+CAM_FIXED_FPS="${CAM_FIXED_FPS:-true}"
+CAMERA_DEV="${CAMERA_DEV:-/dev/video/pir_camera}"
 LATEST_FRAME="${LATEST_FRAME:-true}"
 PREDICT="${PREDICT:-false}"           # true = 予測つき PD
 PREDICT_LEAD_S="${PREDICT_LEAD_S:-0.1}"
 if [[ "${PREDICT}" == "true" ]]; then
-  SERVO_LAG_MS="${SERVO_LAG_MS:-87.0}"  # シミュレーションの推定値。実機を測ったら SERVO_LAG_MS で上書きする
+  # 撮影 → サーボが動くまで。旧 87 はカメラの遅れ 60 ms の推定から。実測(2026-12-01)でカメラの遅れが
+  # 140 ms になったので 60 → 140 に置き換えて 167。PREDICT を使う前に px-mujoco の replay で確かめる
+  SERVO_LAG_MS="${SERVO_LAG_MS:-167.0}"
 else
   SERVO_LAG_MS="${SERVO_LAG_MS:-0.0}"
 fi
@@ -83,6 +92,19 @@ echo "INFO: control KP=${KP} KD=${KD} MAX_STEP=${MAX_STEP} DEAD_ZONE=${DEAD_ZONE
 echo "INFO: predict=${PREDICT} predict_lead_s=${PREDICT_LEAD_S} servo_lag_ms=${SERVO_LAG_MS}"
 echo "INFO: camera ${ACTIVE_W}x${ACTIVE_H} @ ${ACTIVE_FPS} buffer=${CAP_BUFFER} latest_frame=${LATEST_FRAME} save_frames=${SAVE_FRAMES}"
 
+# 暗い所で自動露出が fps を下げないようにする（カメラを開く前に設定する）
+if [[ "${CAM_FIXED_FPS}" == "true" ]]; then
+  if command -v v4l2-ctl >/dev/null 2>&1; then
+    if v4l2-ctl -d "${CAMERA_DEV}" -c exposure_dynamic_framerate=0 2>/dev/null; then
+      echo "INFO: ${CAMERA_DEV} exposure_dynamic_framerate=0"
+    else
+      echo "WARN: exposure_dynamic_framerate を設定できませんでした（カメラを使用中か、項目が無い）"
+    fi
+  else
+    echo "WARN: v4l2-ctl がありません。ホストで v4l2-ctl -d /dev/video0 -c exposure_dynamic_framerate=0 を打ってください"
+  fi
+fi
+
 # ros2 launch は空の値（name:=）を受け付けないので、値があるときだけ渡す
 EXTRA_ARGS=()
 [[ -n "${TIMING_CSV}" ]] && EXTRA_ARGS+=("timing_csv:=${TIMING_CSV}")
@@ -91,7 +113,7 @@ EXTRA_ARGS=()
 [[ -n "${CALIB_PATH}" ]] && EXTRA_ARGS+=("calib_path:=${CALIB_PATH}")
 
 ros2 launch px3_launch px3_system_launch.py \
-  camera_path:=/dev/video/pir_camera \
+  camera_path:=${CAMERA_DEV} \
   serial_port:=/dev/ttyACM0 \
   baudrate:=115200 \
   pir_pin:=2 \

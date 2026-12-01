@@ -1,7 +1,7 @@
 # 02. 実験データ・ログまとめ — PX on Jetson Orin Nano
 
 > **注**: この記録は PX4.3 のフォルダ構成（`Docker/docker_enter_jetson.sh`、`Dockerfile.jetson`、`bench/convert_trt.sh`、`setup_serial.sh` など）の時点で書いたもの。
-> PX4.4 での改名・移動は [PX4.3_archive/README.md](../PX4.3_archive/README.md)、今のコマンドは [03_commands.md](03_commands.md) を参照。
+> PX4.4 での改名・移動は git の履歴の `PX4.3_archive/README.md`（2026-12-01 に削除）、今のコマンドは [03_commands.md](03_commands.md) を参照。
 
 new-px-rep の構築・計測で得た値の記録（2026-11-17〜18）。
 計測条件が分かるよう、どのツール・どの状態で取ったかも書いている。
@@ -116,6 +116,18 @@ x11vnc: systemd サービス、active、`127.0.0.1:5900`（localhost のみ）�
 
 ---
 
+### 3-4. 実機の追従（2026-12-01、`bench/results/live30/`。生データは px-mujoco の `data/real/2026-12-01/`）
+
+| 項目 | 値 |
+|---|---|
+| ループ | 31 Hz（`CAP_BUFFER=2`。バッファ 1 では 14.7 Hz） |
+| ゲイン | Kp 0.15 / Kd 0.3 / 死帯 1.0 / MAX_STEP 3.0 |
+| STEP の遅れ | 人が動いてからカメラが動き出すまで 約 190〜200 ms。その後は約 100 °/s（指令と同じ速さ） |
+| シミュレーションとの一致 | camera.latency_ms 140 で、STEP 210 ms、replay の誤差の比 1.00・相関 0.95、S2M 1.08 倍、S3M 1.11 倍 |
+| 置き方 | 線までの距離 2.0 m。台は線に対して約 24° 回っていた（線の正面 = 指令角 約 114°） |
+| 歩く速さ | S2 0.74 m/s、S3 0.52 m/s（距離 2.0 m とした値） |
+| まだ | S1（止まった人）の比較 |
+
 ## 4. メモリ
 
 `free -h`（11/18 09:17、停止中のプロセスを消した後）
@@ -156,6 +168,8 @@ Swap:           11Gi       1.0Mi        11Gi
 | 11 | カメラが動かない（起動直後） | エンジン作成中 + Ctrl+Z で前のプロセスが残存 | Ctrl+C、`kill -9 %1 %2`、エンジンを先に作る |
 | 12 | `Skipping tactic ... insufficient memory` 大量 | エンジン作成時の空きメモリ不足 | drop_caches、trtexec のエンジンを使う |
 | 13 | `No module named 'telemetrix'` | ホストにライブラリ未導入 | `pip install --user telemetrix pyserial` ほか |
+| 14 | ループが約 15 Hz（`loop_ms` 約 66） | `CAP_BUFFERSIZE=1` でカメラが 1 フレームおき | `CAP_BUFFER=2`（既定にした） |
+| 15 | 30 fps にしたら左右に揺れ、止まるのが遅い | Kp は毎フレーム足し込むので、fps 2 倍で効きも 2 倍 | Kp 0.3 → 0.15（既定にした） |
 
 ---
 

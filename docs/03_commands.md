@@ -232,16 +232,18 @@ PROVIDER=trt TRT_FP16=false ./launch_px.sh     # TensorRT FP32
 | `TRT_ENGINE` | 使う .engine（空なら `engines/yolo11_fp16.engine` か `fp32` を自動で使う） | 空 |
 | `SAVE_FRAMES` | 検出したフレームを `frames/`（`SAVE_DIR`）に PNG で保存する（1 フレーム 1 枚。ループが遅くなる） | `false` |
 | `TIMING_CSV` | 1 フレームごとの時間・誤差・指令角を CSV に書く | 空 |
-| `KP` / `KD` | PD ゲイン（両軸共通）。`KP` は実質的に積分、`KD` は実質的に比例として効く。`KP` を上げる前に遅延を測ること | `0.3` / `0.3` |
+| `KP` / `KD` | PD ゲイン（両軸共通）。`KP` は実質的に積分、`KD` は実質的に比例として効く。`KP` の効き方は fps に比例する（30 fps で 0.15 = 15 fps で 0.3 と同じ）。`KP` を上げる前に遅延を測ること | `0.15` / `0.3` |
 | `MAX_STEP` | 1 フレームで動かす最大量（度） | `3.0` |
 | `DEAD_ZONE` | 死帯（度）。指令が整数のうちは 1.0 未満にしない | `1.0` |
 | `LOST_TIMEOUT` | 見失ってから WATCH に戻るまでの時間（秒） | `1.0` |
 | `ACTIVE_W` / `ACTIVE_H` / `ACTIVE_FPS` | カメラの取り込み | `1920` / `1080` / `30.0` |
-| `CAP_BUFFER` | カメラ側に溜めるフレーム数（0 = 指定しない）。fps が半分になるカメラでは 2 | `1` |
+| `CAP_BUFFER` | カメラ側に溜めるフレーム数（0 = 指定しない）。1 だとこのカメラは 1 フレームおき（約 15 fps）になる | `2` |
+| `CAM_FIXED_FPS` | `true` = 起動前に `v4l2-ctl` で `exposure_dynamic_framerate=0`（暗いときに fps が落ちないように） | `true` |
+| `CAMERA_DEV` | カメラのデバイス | `/dev/video/pir_camera` |
 | `LATEST_FRAME` | `true` = 別スレッドでカメラを読み続け、最新の 1 枚だけを使う | `true` |
 | `SAVE_DIR` | 検出画像の保存先 | `SeamlessTrack/frames` |
 | `MODEL_PATH` / `CALIB_PATH` | モデルと校正ファイル（空なら `install/px2/share/px2/weights/`） | 空 |
-| `SERVO_LAG_MS` | サーボが指令に追いつくまでの遅れ（ms）。CSV の `servo_at_capture_*` に使う。`PREDICT=true` のときは制御にも効く | `0.0`（`PREDICT=true` で未指定なら `87.0`） |
+| `SERVO_LAG_MS` | サーボが指令に追いつくまでの遅れ（ms）。CSV の `servo_at_capture_*` に使う。`PREDICT=true` のときは制御にも効く | `0.0`（`PREDICT=true` で未指定なら `167.0`） |
 | `PREDICT` | `true` = 予測つき PD（人の絶対角から速度を推定し、先読みした分を誤差に足す） | `false` |
 | `PREDICT_LEAD_S` | 先読みの時間（秒）。シミュレーションの調整結果: 遅れ 60〜80 ms で 0.10、120 ms で 0.13、160 ms で 0.22 | `0.1` |
 | `REWAKE_DELAY_MS` | WATCH に戻ってから、PIR が HIGH のままでも再起動しない時間（ms） | `1000` |
@@ -259,7 +261,7 @@ python -m pxsim real --csv live_s2_pd.csv
 python -m pxsim real --csv live_s2_pred.csv
 ```
 
-- `SERVO_LAG_MS` は、撮影した時刻の指令角を引くための遅れ。カメラの遅れ + シリアル + PWM の半周期 + サーボの応答 + 10 ms が目安で、シミュレーションの推定は 87 ms。段階 3 で実機の遅れを測ったら置き換える（`PREDICT=true` で未指定のときの 87 は、その推定値）
+- `SERVO_LAG_MS` は、撮影した時刻の指令角を引くための遅れ。カメラの遅れ + シリアル + PWM の半周期 + サーボの応答 + 10 ms が目安。旧 87 ms はカメラの遅れを 60 ms と置いた推定で、2026-12-01 の実測（カメラの遅れ 140 ms、STEP の遅れ合計 約 200 ms）に合わせて 167 ms にした。`PREDICT=true` で使う前に px-mujoco の replay で確かめる
 - CSV の末尾に `pred_off_x_deg` / `pred_off_y_deg`（誤差に足した補正）が付く。`yaw_err_deg` / `pitch_err_deg` は足す前の値
 - 起動ログに `px2: predictive PD ENABLED (lead=..., servo_lag=... ms)` が出る。`servo_lag_ms` が 0 のまま有効にすると警告が出る
 - Python（px-mujoco の `PredictivePD`）と同じ値を出すことの確認: `colcon test --packages-select px2`、または下の手順
@@ -337,8 +339,7 @@ free -h; jtop; sudo tegrastats --interval 500; sudo nvpmodel -q
 # PX を止めてから、モニタか VNC の画面で
 python3 calibration/pir_telemetrix_validate.py     # PIR（SSH でも可）
 python3 calibration/dual_calibrate.py              # サーボ（画面が必要）
-python3 calibration/calibrate_pir_camera.py        # カメラ（画面が必要）
-# カメラの内部パラメータを作り直すとき: camera_calib_kit/
+./calibration/run_camera_calib.sh                 # カメラの内部パラメータを作り直すとき（画面が必要。--model stable）
 ```
 
 ---

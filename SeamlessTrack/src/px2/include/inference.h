@@ -99,7 +99,7 @@ private:
   int active_width_ = 1920;
   int active_height_ = 1080;
   double active_fps_ = 30.0; // メンバ化: コンストラクタと enterDetectTrackMode で同じ値を使う
-  int capture_buffer_size_ = 1; // カメラ側に溜めるフレーム数（1 = 最新に近いフレームを使う）
+  int capture_buffer_size_ = 2; // カメラ側に溜めるフレーム数（1 だと fps が半分になる）
 
   // 見失い判定（秒）。最後に検出した時刻からこの時間が過ぎたら WATCH に戻る。
   // フレーム数ではなく時間で数えるので、ループの速さが変わっても同じ長さになる。

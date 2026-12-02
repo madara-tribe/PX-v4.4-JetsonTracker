@@ -1,7 +1,7 @@
 # 02. 実験データ・ログまとめ — PX on Jetson Orin Nano
 
 > **注**: この記録は PX4.3 のフォルダ構成（`Docker/docker_enter_jetson.sh`、`Dockerfile.jetson`、`bench/convert_trt.sh`、`setup_serial.sh` など）の時点で書いたもの。
-> PX4.4 での改名・移動は git の履歴の `PX4.3_archive/README.md`（2026-12-01 に削除）、今のコマンドは [03_commands.md](03_commands.md) を参照。
+> PX4.4 で使わなくなった v4.3 のファイルは [PX-v4.3-SensorField（night/pattern-C）](https://github.com/madara-tribe/PX-v4.3-SensorField/tree/night/pattern-C)、今のコマンドは [03_commands.md](03_commands.md) を参照。
 
 new-px-rep の構築・計測で得た値の記録（2026-11-17〜18）。
 計測条件が分かるよう、どのツール・どの状態で取ったかも書いている。
@@ -21,7 +21,7 @@ new-px-rep の構築・計測で得た値の記録（2026-11-17〜18）。
 | OS | Ubuntu 22.04.5 LTS（jammy） | — |
 | TensorRT | 10.3.0 | trtexec |
 | メモリ | 合計 7.4Gi、スワップ 11Gi | `free -h` |
-| ホスト名 / ユーザー | hagi-desktop / hagi（UID 1000） | — |
+| ホスト名 / ユーザー | `<jetson-hostname>` / `<user>`（UID 1000） | — |
 
 ### Docker イメージ
 | イメージ | 中身 | 状態 |
@@ -46,13 +46,11 @@ CPU 版イメージのビルド時間（各ステップ）: apt 145 s、OpenCV 9
 
 | 接続 | Jetson の IP | 備考 |
 |---|---|---|
-| 会社 Wi-Fi（11/17 初回） | 192.168.68.65/22 | DHCP |
-| スマホのテザリング | 172.20.10.2/28 | Mac から ping 不可（端末間通信が通らない） |
-| 会社 Wi-Fi（11/17 夕〜11/18） | 192.168.50.84/24 | DHCP |
-| **Tailscale（固定）** | **100.103.158.11（hagi-desktop）** | どのネットワークでも同じ |
+| Wi-Fi A（11/17 初回） | `<WIFI_IP>` | DHCP |
+| スマホのテザリング | <TETHERING_IP> | Mac から ping 不可（端末間通信が通らない） |
+| Wi-Fi B（11/17 夕〜11/18） | `<WIFI_IP>` | DHCP（ネットワークごとに変わる） |
+| **Tailscale（固定）** | **`<TAILSCALE_IP>`（`<jetson-hostname>`）** | どのネットワークでも同じ |
 | USB-C 直結 | 192.168.55.1 | ネットワーク不要 |
-
-Tailscale 上の他の機器: Mac 100.121.197.61、DGX `spark-2f6d` 100.75.134.61（11/17 時点で offline）。
 
 SSH: `ssh.service` active、port 22、自動起動。
 x11vnc: systemd サービス、active、`127.0.0.1:5900`（localhost のみ）、表示 `:0`、Mac 側は SSH トンネルで 15901。
@@ -156,8 +154,8 @@ Swap:           11Gi       1.0Mi        11Gi
 | # | 症状 | 原因 | 対処 |
 |---|---|---|---|
 | 1 | 5.1.3 の SD で起動後に画面が暗くなる | ファームウェアがすでに 36.4.0 | 6.2.1 の SD を直接使う |
-| 2 | Mac から 172.20.10.2 に ping が通らない | テザリングで端末間通信が通らない | Tailscale、または USB-C 直結 |
-| 3 | `nc -vz ori 22` が名前解決エラー | Tailscale の名前が hagi-desktop | IP 100.103.158.11 を使う / `tailscale set --hostname=ori` |
+| 2 | Mac から <TETHERING_IP> に ping が通らない | テザリングで端末間通信が通らない | Tailscale、または USB-C 直結 |
+| 3 | `nc -vz ori 22` が名前解決エラー | Tailscale の名前が <jetson-hostname> | IP <TAILSCALE_IP> を使う / `tailscale set --hostname=ori` |
 | 4 | heredoc で `>` が出て止まる | 終わりの `EOF` が無い | 続きを貼り、行頭に `EOF` |
 | 5 | `UID 0 is not unique`（docker build） | `sudo make jetson` | sudo なし / Makefile を修正 |
 | 6 | `/dev/video/pir_camera not found` | udev 未設定、`setup_udev.sh` の `rm` | `rm -f` に修正して実行 |

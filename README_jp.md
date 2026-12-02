@@ -1,22 +1,77 @@
-# SensorFireld-PX4.4
+# PX v4.4 — Jetson Tracker
 
-夜間用の人物追尾システム（PX）。Jetson Orin Nano 上で動かす。
-PIR センサーが人を検知すると、IR カメラの映像から YOLO11 で人を見つけ、パン・チルトのサーボで追う。
+**Jetson Orin Nano で動く、夜間の人物追尾システム。** PIR センサーで起動し、IR カメラの映像から YOLO11n で人を見つけ
+（TensorRT FP16、**前処理・後処理込みで 1 フレーム 10.3 ms、約 97 FPS**）、Arduino で動かすパン・チルトの台でカメラを人に向け続ける。
+ROS 2 Humble を Docker で動かす。C++。
 
-- 推論は **CPU（ONNX Runtime）** と **GPU（TensorRT FP16 / FP32）** を切り替えられる
-- ROS 2 Humble を Docker コンテナで動かす
-- 配線は [docs/WIRING.md](docs/WIRING.md)
+> デモ動画: _準備中_ <!-- TODO: 2 分のデモ動画を埋め込む -->
 
-| 推論 | 1 フレームあたり（オフライン計測） |
+## 結果
+
+Jetson Orin Nano 8GB（JetPack 6.2.1、TensorRT 10.3）、YOLO11n 640×640、オフライン計測。
+
+| 推論 | 1 フレームの時間 | スループット | mAP50-95（COCO val の person） |
+|---|---|---|---|
+| CPU（ONNX Runtime 1.14） | 約 88 ms | 約 11 FPS | _未計測_ |
+| TensorRT FP32 | GPU 計算 8.6 ms | — | _未計測_ |
+| **TensorRT FP16** | **GPU 計算 5.4 ms、前処理・後処理込み 10.3 ms**（前処理 3.7 + 推論 6.6 + 後処理 0.02） | **約 97 FPS** | _未計測_ |
+| TensorRT INT8 | _未計測_ | _未計測_ | _未計測_ |
+
+カメラは 30 fps（1 フレーム 33 ms）なので、TensorRT にしてからはループの速さの上限を決めているのはカメラ。
+
+実機での追尾（シナリオ S1〜S3）:
+
+| 項目 | 値 |
 |---|---|
-| CPU（ONNX Runtime 1.14） | 約 88 ms（起動時の試し推論） |
-| TensorRT FP32 | GPU 計算 8.6 ms |
-| TensorRT FP16 | GPU 計算 5.4 ms、前処理込み合計 10.3 ms（約 97 FPS） |
+| カメラからサーボまでの遅延 | _未計測_ |
+| 普通に歩く人を追ったときのずれ（S1〜S3）、`PREDICT=false` | _未計測_ |
+| 普通に歩く人を追ったときのずれ（S1〜S3）、`PREDICT=true` | _未計測_ |
 
-詳しい数値は [docs/02_experiment_data.md](docs/02_experiment_data.md)。
+詳しい数値は [docs/02_experiment_data.md](docs/02_experiment_data.md)、計測の計画は [docs/05_roadmap_2026-11-19.md](docs/05_roadmap_2026-11-19.md)、予測つき PD は [docs/07_predictive_pd_2026-11-29.md](docs/07_predictive_pd_2026-11-29.md)。
+
+## システム構成
+
+```
+PIR (SB612B) ─▶ Arduino D2 ──Telemetrix──▶ px3 ──PIR の状態──▶ px2: WATCH ─(PIR が HIGH)─▶ DETECT_TRACK
+IR カメラ 1920×1080 @ 30 fps ─▶ 読み取りスレッド（最新の 1 枚だけ）─▶ px2
+px2: YOLO11n（TensorRT FP16 / FP32 または ONNX Runtime CPU）─▶ ずれ → 角度 ─▶ [予測（任意）] ─▶ 増分 PD ─▶ px3
+px3 ──Telemetrix──▶ Arduino D10 / D9 ─▶ パン / チルトのサーボ
+                    Jetson Orin Nano · ROS 2 Humble（Docker）
+```
+
+## v4.3 からの改良
+
+| | v4.3 SensorField（Pattern-C） | v4.4 Jetson Tracker |
+|---|---|---|
+| 計算機 | Ubuntu PC、CPU で推論 | **Jetson Orin Nano 8GB**（エッジデバイス） |
+| 推論 | ONNX Runtime CPU | **TensorRT FP16 / FP32**、または ONNX Runtime CPU を起動時に選べる（`PROVIDER`） |
+| 1 フレームの時間 | — | FP16 で前処理・後処理込み 10.3 ms（CPU は約 88 ms） |
+| カメラ | 制御ループの中で読む | 別スレッドで読み、最新の 1 枚だけを使う（遅延が減る）。暗くても 30 fps を保つ（`CAM_FIXED_FPS`、`CAP_BUFFER=2`） |
+| 予測 | — | 予測つき PD（`PREDICT`、既定は無効）：軸ごとの等速度のカルマンフィルタで人の角速度を推定し、`PREDICT_LEAD_S` だけ先読みした分を誤差に足して、カメラからサーボまでの遅れを補う。Python の実装との一致をテストで確認 |
+| PIR での起動 | 立ち上がりで判定（取りこぼすことがあった） | 今の値で判定し、HIGH の間は起動する（F25）。再起動までの待ち時間あり |
+| WATCH に戻る条件 | 検出なしが N フレーム続いたら | 検出なしが `LOST_TIMEOUT` 秒続いたら |
+| ROS 2 / コンテナ | Foxy、x86 の Docker | Humble、L4T（JetPack r36.4）の Docker |
+| 計測 | — | ベンチマーク（`SeamlessTrack/bench/`）と、フレームごとの時間を記録する CSV（`TIMING_CSV`） |
+| 修正 | — | コードレビューで見つけた課題 28 個のうち 23 個を修正し、実機で確認（F01〜F27） |
+
+以前のバージョン: [v4.3](https://github.com/madara-tribe/PX-v4.3-SensorField) ·
+[v4.2](https://github.com/madara-tribe/PX-v4.2-SeamlessTrack) ·
+[v4.1](https://github.com/madara-tribe/PX-v4.1-SmoothTrack) ·
+[v4.0](https://github.com/madara-tribe/PX-v4.0-DeepTrack)
+
+## PX evolution
+
+| Version | What changed | Hardware |
+|---|---|---|
+| v4.0 DeepTrack | First end-to-end pipeline: YOLOv7-tiny + MiDaS depth → 1-axis servo | PC, USB camera, Arduino |
+| v4.1 SmoothTrack | Pixel-to-angle control (no depth model), SORT tracker, ACK handshake | PC, Logitech Brio, Arduino |
+| v4.2 SeamlessTrack | 2-axis pan-tilt, servo node rewritten in C++, WATCH ↔ DETECT_TRACK state machine | PC, Logitech Brio, Arduino |
+| v4.3 SensorField | PIR wake-up, day/night patterns (A/B/C), CI and simulation tests | PC, Brio or IR camera, Arduino, PIR |
+| **v4.4 Jetson Tracker (this repo)** | Runs on Jetson Orin Nano, TensorRT FP16 (about 10 ms per frame) | Jetson Orin Nano, IR camera, Arduino, PIR |
+
+- 配線は [docs/WIRING.md](docs/WIRING.md) · English: [README.md](README.md)
 
 ---
-
 ## 構成
 
 ```
@@ -53,7 +108,7 @@ docs/              配線、構築ログ、実験データ、コマンド集
 
 ### 1. Jetson 本体の準備
 ```bash
-git clone <this repo> ~/SensorFireld-PX4.4 && cd ~/SensorFireld-PX4.4
+git clone https://github.com/madara-tribe/PX-v4.4-JetsonTracker.git ~/PX4 && cd ~/PX4
 ./scripts/jetson_setup.sh        # 時刻、Docker・シリアル・カメラの権限、カメラの udev
 # 一度ログアウトして入り直す
 ./scripts/check_devices.sh       # カメラ・Arduino・権限の確認
@@ -67,9 +122,9 @@ git には入れていないので、手元から cp する（下の「重いフ
 ```bash
 cd Docker && make                # px-jetson:latest
 ```
-ONNX Runtime は GitHub から入手できなくなっているため、
-`Docker/third_party/onnxruntime-1.14.1-aarch64.tgz` が必要。
-既存のイメージがあるなら、そこから取り出せる: `./scripts/export_ort_from_image.sh`
+ONNX Runtime 1.14.1（CPU、aarch64）は、`Docker/third_party/onnxruntime-1.14.1-aarch64.tgz` があればそれを使う
+（既存のイメージから取り出す: `./scripts/export_ort_from_image.sh`）。無ければ Microsoft の NuGet パッケージ
+`Microsoft.ML.OnnxRuntime` から取る（github.com/microsoft/onnxruntime は 2026-11-17 ごろから 404）。
 
 ### 4. ビルド（コンテナ内）
 ```bash
@@ -129,6 +184,8 @@ PROVIDER=trt TRT_FP16=false ./launch_px.sh    # GPU: TensorRT FP32
 | `MODEL_PATH` / `CALIB_PATH` | モデルと校正ファイル（空なら `install/px2/share/px2/weights/`） | 空 |
 | `SERVO_LAG_MS` | 撮影からサーボが動くまでの遅れ（ms）。CSV の `servo_at_capture_*` に使う | `0.0`（`PREDICT=true` で未指定なら `167.0`） |
 | `REWAKE_DELAY_MS` | WATCH に戻ってから、PIR が HIGH のままでも再起動しない時間（ms） | `1000` |
+| `PREDICT` | `true` = 予測つき PD。人の角速度を推定し、先読みした分を誤差に足す（[docs/07](docs/07_predictive_pd_2026-11-29.md)） | `false` |
+| `PREDICT_LEAD_S` | 先読みの時間（秒）。シミュレーションでは、遅れ 60〜80 ms で 0.10、120 ms で 0.133、160 ms で 0.22 | `0.1` |
 
 PIR を使わずにカメラ・推論・サーボだけ確かめるときは、[docs/WIRING.md](docs/WIRING.md) の「配線の確認手順」を参照。
 
@@ -171,7 +228,7 @@ Tailscale と SSH で、どのネットワークからでも入れる。VNC は 
 | `cpp-ci` | clang-format（14）のチェック |
 | `python-lint` | ruff の整形・lint と unit test |
 | `px-parameter-contract` | launch と C++ のパラメータが一致しているか |
-| `colcon-build` | ROS 2 のビルド。**ONNX Runtime が GitHub から消えているため、手動実行だけ** |
+| `colcon-build` | ROS 2 全体のビルド（ONNX Runtime の C++ SDK は NuGet から取る。CI には TensorRT が無いので `trt` は自動で外してビルド） |
 
 手元で同じチェック: `./ci_checks/run_local.sh`（`--fix` で整形を自動修正）。uv と clang-format 14 が必要（Mac での実行を想定）。
 
@@ -188,3 +245,13 @@ Tailscale と SSH で、どのネットワークからでも入れる。VNC は 
 | [docs/04_fix_log_2026-11-19.md](docs/04_fix_log_2026-11-19.md) | 修正 F01〜F27 の記録（動きが変わった点、修正箇所、確認項目） |
 | [docs/05_roadmap_2026-11-19.md](docs/05_roadmap_2026-11-19.md) | 改良ロードマップ（課題、対応済み・未対応の修正、今後の段階） |
 | [docs/06_review_of_fixes_F01-F17.md](docs/06_review_of_fixes_F01-F17.md) | 修正 F01〜F17 のレビュー結果と、その対応 |
+| [docs/07_predictive_pd_2026-11-29.md](docs/07_predictive_pd_2026-11-29.md) / [predictive_pd_explained.pdf](docs/predictive_pd_explained.pdf) | 予測つき PD（足したもの、動き、パラメータ、テスト） |
+
+v4.3 にあって v4.4 で使わなくなったファイルは [PX-v4.3-SensorField（night/pattern-C）](https://github.com/madara-tribe/PX-v4.3-SensorField/tree/night/pattern-C) を参照。
+
+---
+
+## ライセンス
+
+MIT。[LICENSE](LICENSE) を参照。Arduino で使う Telemetrix4Arduino（GNU AGPL v3、https://github.com/MrYsLab/Telemetrix4Arduino）は同梱していない。
+YOLO11 は Ultralytics のもの（AGPL-3.0）で、重みは同梱していない。

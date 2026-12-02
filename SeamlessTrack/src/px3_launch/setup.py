@@ -13,9 +13,9 @@ setup(
     ],
     install_requires=["setuptools"],
     zip_safe=True,
-    maintainer="developer",
-    maintainer_email="developer@todo.todo",
+    maintainer="madara-tribe",
+    maintainer_email="madara-tribe@users.noreply.github.com",
     description="TODO: Package description",
-    license="TODO: License declaration",
+    license="MIT",
     tests_require=["pytest"],
 )

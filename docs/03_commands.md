@@ -18,7 +18,7 @@ REPO=~/PX4
 
 ```bash
 # 🖥 Mac → Jetson にログイン（どのネットワークでも可）
-ssh hagi@100.103.158.11
+ssh <user>@<TAILSCALE_IP>
 
 # 🟩 Jetson：性能を最大に固定（再起動のたびに 1 回）
 cd $REPO && ./scripts/perf_mode.sh
@@ -80,15 +80,15 @@ sudo systemctl status ssh
 ip -4 a show wlP1p1s0 | grep inet
 # 🖥 鍵でログイン
 ls ~/.ssh/id_ed25519.pub || ssh-keygen -t ed25519
-ssh-copy-id hagi@100.103.158.11
+ssh-copy-id <user>@<TAILSCALE_IP>
 ```
 
 ### 3-2. Tailscale（IP を固定する代わり）🟩
 ```bash
 curl -fsSL https://tailscale.com/install.sh | sh
-sudo tailscale up                 # DGX・Mac と同じアカウントでログイン
+sudo tailscale up                 # Mac と同じアカウントでログイン
 sudo tailscale set --hostname=ori # 任意
-tailscale ip -4                   # 100.103.158.11
+tailscale ip -4                   # → <TAILSCALE_IP>
 ```
 管理画面 https://login.tailscale.com/admin/machines で **Disable key expiry**。
 
@@ -97,7 +97,7 @@ tailscale ip -4                   # 100.103.158.11
 sudo apt install -y x11vnc && x11vnc -storepasswd
 # 自動ログイン: /etc/gdm3/custom.conf の [daemon] に
 #   AutomaticLoginEnable=true
-#   AutomaticLogin=hagi
+#   AutomaticLogin=<user>
 sudo tee /etc/systemd/system/x11vnc.service >/dev/null <<'EOF'
 [Unit]
 Description=x11vnc for desktop :0 (localhost only, use SSH tunnel)
@@ -105,9 +105,9 @@ After=display-manager.service network-online.target
 Wants=network-online.target
 
 [Service]
-User=hagi
+User=<user>
 ExecStartPre=/bin/sh -c 'for i in $(seq 1 60); do [ -e /run/user/1000/gdm/Xauthority ] && exit 0; sleep 2; done; exit 1'
-ExecStart=/usr/bin/x11vnc -display :0 -auth /run/user/1000/gdm/Xauthority -rfbauth /home/hagi/.vnc/passwd -localhost -forever -shared -noxdamage -o /home/hagi/x11vnc.log
+ExecStart=/usr/bin/x11vnc -display :0 -auth /run/user/1000/gdm/Xauthority -rfbauth /home/<user>/.vnc/passwd -localhost -forever -shared -noxdamage -o /home/<user>/x11vnc.log
 Restart=always
 RestartSec=5
 
@@ -126,8 +126,8 @@ gsettings set org.gnome.desktop.session idle-delay 0
 cat >> ~/.ssh/config <<'EOF'
 
 Host ori
-    HostName 100.103.158.11
-    User hagi
+    HostName <TAILSCALE_IP>
+    User <user>
     LocalForward 15901 127.0.0.1:5900
     ServerAliveInterval 30
 EOF
@@ -139,8 +139,8 @@ pkill -f "ssh -N ori"             # 終了
 
 ### 3-5. つながらないとき 🖥
 ```bash
-tailscale status | grep -E "hagi-desktop|ori"   # offline なら Jetson の電源・ネットを確認
-ssh hagi@192.168.55.1                           # USB-C 直結（ネットワーク不要）
+tailscale status | grep -E "<jetson-hostname>|ori"   # offline なら Jetson の電源・ネットを確認
+ssh <user>@192.168.55.1                           # USB-C 直結（ネットワーク不要）
 # ssh が固まったら: Enter → ~ → .
 ```
 
@@ -172,7 +172,7 @@ scp -r ori:~/PX4/SeamlessTrack/bench/results ./px_results
 
 🟩 同じ Jetson の中で古いフォルダからコピーする場合:
 ```bash
-OLD=~/Downloads/place/SensorFireld-PX4.3-night-pattern-C/SeamlessTrack
+OLD=~/PX-v4.3-SensorField/SeamlessTrack
 cp $OLD/src/px2/weights/yolo11.onnx $REPO/SeamlessTrack/src/px2/weights/
 cp $OLD/engines/yolo11_fp16.engine $OLD/engines/yolo11_fp32.engine $REPO/SeamlessTrack/engines/
 ```
@@ -358,7 +358,7 @@ pip install clang-format==14.0.6     # CI（ubuntu-22.04）と同じ版
 
 | 症状 | 対処 |
 |---|---|
-| IP が分からない / 変わった | 🖥 `ssh hagi@100.103.158.11` |
+| IP が分からない / 変わった | 🖥 `ssh <user>@<TAILSCALE_IP>` |
 | `permission denied ... docker.sock` | 🟩 `./scripts/jetson_setup.sh` → ログインし直す |
 | `/dev/video/pir_camera not found` | 🟩 `sudo ./Docker/pir_setup_udev/setup_udev.sh` |
 | colcon の symlink エラー | 🐳 `rm -rf build install log && ./build_px.sh` |

@@ -1,23 +1,78 @@
-# PX4 — Night-time Human Tracking on Jetson Orin Nano
+# PX v4.4 — Jetson Tracker
 
-A night-time human tracking turret running on a Jetson Orin Nano.
-When the PIR sensor detects motion, YOLO11 finds the person in the IR camera image
-and two servos (pan / tilt) driven by an Arduino keep the camera pointed at them.
+**Night-time person tracking on a Jetson Orin Nano.** A PIR sensor wakes the system, YOLO11n finds the
+person in an IR camera image (TensorRT FP16, **10.3 ms per frame end-to-end, ~97 FPS**), and a pan-tilt
+head driven by an Arduino keeps the camera pointed at them. ROS 2 Humble in Docker, C++.
 
-- Inference runs on **CPU (ONNX Runtime)** or **GPU (TensorRT FP16 / FP32)**, selectable at launch
-- ROS 2 Humble runs inside a Docker container
-- Wiring: [docs/WIRING.md](docs/WIRING.md)
+> Demo video: _coming soon_ <!-- TODO: embed the 2-minute demo video -->
 
-| Backend | Time per frame (offline benchmark) |
+## Results
+
+Inference on the Jetson Orin Nano 8 GB (JetPack 6.2.1, TensorRT 10.3), YOLO11n 640×640, offline benchmark.
+
+| Backend | Time per frame | Throughput | mAP50-95, COCO val `person` |
+|---|---|---|---|
+| CPU (ONNX Runtime 1.14) | ~88 ms | ~11 FPS | _TBD_ |
+| TensorRT FP32 | 8.6 ms GPU compute | — | _TBD_ |
+| **TensorRT FP16** | **5.4 ms GPU compute, 10.3 ms end-to-end** (pre 3.7 + infer 6.6 + post 0.02) | **~97 FPS** | _TBD_ |
+| TensorRT INT8 | _TBD_ | _TBD_ | _TBD_ |
+
+The camera runs at 30 fps (33 ms per frame), so after the move to TensorRT the camera, not inference,
+limits the loop rate.
+
+Closed-loop tracking (measured on the hardware, scenarios S1–S3):
+
+| Metric | Value |
 |---|---|
-| CPU (ONNX Runtime 1.14) | ~88 ms (warm-up inference) |
-| TensorRT FP32 | 8.6 ms GPU compute |
-| TensorRT FP16 | 5.4 ms GPU compute, 10.3 ms end-to-end incl. pre/post-processing (~97 FPS) |
+| Camera-to-servo latency | _TBD_ |
+| Tracking error, person walking at normal speed (S1–S3), `PREDICT=false` | _TBD_ |
+| Tracking error, person walking at normal speed (S1–S3), `PREDICT=true` | _TBD_ |
 
-Details: [docs/02_experiment_data.md](docs/02_experiment_data.md)
+Details: [docs/02_experiment_data.md](docs/02_experiment_data.md), roadmap and measurement plan: [docs/05_roadmap_2026-11-19.md](docs/05_roadmap_2026-11-19.md), predictive PD: [docs/07_predictive_pd_2026-11-29.md](docs/07_predictive_pd_2026-11-29.md) (Japanese).
+
+## System
+
+```
+PIR (SB612B) ─▶ Arduino D2 ──Telemetrix──▶ px3 ──PIR state──▶ px2: WATCH ─(PIR HIGH)─▶ DETECT_TRACK
+IR camera 1920×1080 @ 30 fps ─▶ capture thread (newest frame only) ─▶ px2
+px2: YOLO11n (TensorRT FP16 / FP32 or ONNX Runtime CPU) ─▶ error → angle ─▶ [optional prediction] ─▶ incremental PD ─▶ px3
+px3 ──Telemetrix──▶ Arduino D10 / D9 ─▶ pan / tilt servos
+                    Jetson Orin Nano · ROS 2 Humble in Docker
+```
+
+## What improved over v4.3
+
+| | v4.3 SensorField (Pattern-C) | v4.4 Jetson Tracker |
+|---|---|---|
+| Computer | Ubuntu PC, CPU inference | **Jetson Orin Nano 8 GB** (edge device) |
+| Inference | ONNX Runtime CPU | **TensorRT FP16 / FP32**, or ONNX Runtime CPU, chosen at launch (`PROVIDER`) |
+| Time per frame | — | 10.3 ms end-to-end with FP16 (CPU: ~88 ms) |
+| Camera | Frames read in the control loop | Separate capture thread; only the newest frame is used (less latency). Frame rate held at 30 fps in the dark (`CAM_FIXED_FPS`, `CAP_BUFFER=2`) |
+| Prediction | — | Optional predictive PD (`PREDICT`, default off): a per-axis constant-velocity Kalman filter estimates the person's angular velocity and leads the error by `PREDICT_LEAD_S`, to make up for the camera-to-servo delay. Matches the Python reference in unit tests |
+| PIR wake-up | Rising edge (could be missed) | Current level: wakes while PIR is HIGH (F25), with a re-wake delay |
+| Return to WATCH | After N frames without detection | After `LOST_TIMEOUT` seconds |
+| ROS 2 / container | Foxy, Docker on x86 | Humble, Docker on L4T (JetPack r36.4) |
+| Measurement | — | Benchmarks (`SeamlessTrack/bench/`) and a per-frame timing CSV (`TIMING_CSV`) |
+| Fixes | — | 23 of 28 issues from a code review fixed and checked on the hardware (F01–F27) |
+
+Earlier versions: [v4.3](https://github.com/madara-tribe/PX-v4.3-SensorField) ·
+[v4.2](https://github.com/madara-tribe/PX-v4.2-SeamlessTrack) ·
+[v4.1](https://github.com/madara-tribe/PX-v4.1-SmoothTrack) ·
+[v4.0](https://github.com/madara-tribe/PX-v4.0-DeepTrack)
+
+## PX evolution
+
+| Version | What changed | Hardware |
+|---|---|---|
+| v4.0 DeepTrack | First end-to-end pipeline: YOLOv7-tiny + MiDaS depth → 1-axis servo | PC, USB camera, Arduino |
+| v4.1 SmoothTrack | Pixel-to-angle control (no depth model), SORT tracker, ACK handshake | PC, Logitech Brio, Arduino |
+| v4.2 SeamlessTrack | 2-axis pan-tilt, servo node rewritten in C++, WATCH ↔ DETECT_TRACK state machine | PC, Logitech Brio, Arduino |
+| v4.3 SensorField | PIR wake-up, day/night patterns (A/B/C), CI and simulation tests | PC, Brio or IR camera, Arduino, PIR |
+| **v4.4 Jetson Tracker (this repo)** | Runs on Jetson Orin Nano, TensorRT FP16 (about 10 ms per frame) | Jetson Orin Nano, IR camera, Arduino, PIR |
+
+- Wiring: [docs/WIRING.md](docs/WIRING.md) · 日本語版: [README_jp.md](README_jp.md)
 
 ---
-
 ## Repository layout
 
 ```
@@ -54,7 +109,7 @@ docs/              Wiring, build log, experiment data, command reference
 
 ### 1. Prepare the Jetson
 ```bash
-git clone <this repo> ~/PX4 && cd ~/PX4
+git clone https://github.com/madara-tribe/PX-v4.4-JetsonTracker.git ~/PX4 && cd ~/PX4
 ./scripts/jetson_setup.sh        # timezone, Docker / serial / camera permissions, camera udev rule
 # log out and log back in
 ./scripts/check_devices.sh       # check camera, Arduino and permissions
@@ -68,9 +123,9 @@ At minimum you need **`SeamlessTrack/src/px2/weights/yolo11.onnx`**.
 ```bash
 cd Docker && make                # builds px-jetson:latest
 ```
-ONNX Runtime 1.14.1 can no longer be downloaded from GitHub, so the build needs
-`Docker/third_party/onnxruntime-1.14.1-aarch64.tgz`.
-If you already have the image, extract it with `./scripts/export_ort_from_image.sh`.
+ONNX Runtime 1.14.1 (CPU, aarch64): if `Docker/third_party/onnxruntime-1.14.1-aarch64.tgz` exists, it is used
+(extract it from an existing image with `./scripts/export_ort_from_image.sh`). Otherwise it is downloaded from
+Microsoft's NuGet package `Microsoft.ML.OnnxRuntime`. (github.com/microsoft/onnxruntime has returned 404 since 2026-11-17.)
 
 ### 4. Build the workspace (inside the container)
 ```bash
@@ -130,6 +185,8 @@ PROVIDER=trt TRT_FP16=false ./launch_px.sh    # GPU: TensorRT FP32
 | `MODEL_PATH` / `CALIB_PATH` | Model and calibration files (empty = `install/px2/share/px2/weights/`) | empty |
 | `SERVO_LAG_MS` | Delay from capture until the servo moves (ms), used for the `servo_at_capture_*` CSV columns | `0.0` (`167.0` if `PREDICT=true` and unset) |
 | `REWAKE_DELAY_MS` | After returning to WATCH, do not wake again for this long even if the PIR stays HIGH | `1000` |
+| `PREDICT` | `true` = predictive PD: estimate the person's angular velocity and add the lead to the error ([docs/07](docs/07_predictive_pd_2026-11-29.md)) | `false` |
+| `PREDICT_LEAD_S` | Lead time (s). Simulation: 0.10 for a 60–80 ms delay, 0.133 for 120 ms, 0.22 for 160 ms | `0.1` |
 
 To test the camera, inference and servos without the PIR sensor, see "Checking the wiring" in [docs/WIRING.md](docs/WIRING.md).
 
@@ -174,7 +231,7 @@ See the "SSH / Tailscale / VNC" section of [docs/03_commands.md](docs/03_command
 | `cpp-ci` | clang-format (v14) on `SeamlessTrack/src` |
 | `python-lint` | ruff format / lint and unit tests |
 | `px-parameter-contract` | Launch-file and C++ parameters stay in sync |
-| `colcon-build` | ROS 2 build. **Manual trigger only**, because ONNX Runtime can no longer be downloaded from GitHub |
+| `colcon-build` | Full ROS 2 build (ONNX Runtime C++ SDK from NuGet; TensorRT is not available in CI, so the `trt` provider is compiled out) |
 
 Run the same checks locally: `./ci_checks/run_local.sh` (`--fix` applies formatting). Requires uv and clang-format 14 (`pip install clang-format==14.0.6`).
 
@@ -191,5 +248,13 @@ Run the same checks locally: `./ci_checks/run_local.sh` (`--fix` applies formatt
 | [docs/04_fix_log_2026-11-19.md](docs/04_fix_log_2026-11-19.md) | Record of fixes F01–F27: behavior changes, where each fix is, checklist (Japanese) |
 | [docs/05_roadmap_2026-11-19.md](docs/05_roadmap_2026-11-19.md) | Improvement roadmap: issues, done and open fixes, next stages (Japanese) |
 | [docs/06_review_of_fixes_F01-F17.md](docs/06_review_of_fixes_F01-F17.md) | Review of fixes F01–F17 and how each point was handled (Japanese) |
+| [docs/07_predictive_pd_2026-11-29.md](docs/07_predictive_pd_2026-11-29.md) / [predictive_pd_explained.pdf](docs/predictive_pd_explained.pdf) | Predictive PD: what was added, how it works, parameters, tests (Japanese) |
 
-The documents in `docs/` are written in Japanese.
+The documents in `docs/` are written in Japanese. Files from v4.3 that are no longer used in v4.4 are in [PX-v4.3-SensorField (night/pattern-C)](https://github.com/madara-tribe/PX-v4.3-SensorField/tree/night/pattern-C).
+
+---
+
+## License
+
+MIT. See [LICENSE](LICENSE). The Arduino runs Telemetrix4Arduino (GNU AGPL v3, https://github.com/MrYsLab/Telemetrix4Arduino), which is not included here.
+YOLO11 is by Ultralytics (AGPL-3.0); its weights are not included here.

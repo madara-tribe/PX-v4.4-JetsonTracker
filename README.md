@@ -20,13 +20,16 @@ Inference on the Jetson Orin Nano 8 GB (JetPack 6.2.1, TensorRT 10.3), YOLO11n 6
 The camera runs at 30 fps (33 ms per frame), so after the move to TensorRT the camera, not inference,
 limits the loop rate.
 
-Closed-loop tracking (measured on the hardware, scenarios S1–S3):
+Closed-loop tracking (measured on the hardware on 2026-12-01; person 2.0 m away, 31 Hz loop, Kp 0.15):
 
 | Metric | Value |
 |---|---|
-| Camera-to-servo latency | _TBD_ |
-| Tracking error, person walking at normal speed (S1–S3), `PREDICT=false` | _TBD_ |
-| Tracking error, person walking at normal speed (S1–S3), `PREDICT=true` | _TBD_ |
+| Camera-to-servo latency | ~200 ms (from the person moving until the camera starts to turn; then it turns at ~100 °/s) |
+| Mean horizontal error, `PREDICT=false` | S1 standing 1.7° (~6 cm) / S2 walking 0.74 m/s 3.9° (~14 cm) / S3 walking 0.52 m/s 2.7° (~10 cm) |
+| Mean horizontal error, `PREDICT=true` | _TBD_ |
+
+Errors are the horizontal angle px2 computes between the image centre and the box centre, averaged over all detected frames
+(S1 includes walking in to the standing position). 3 runs per scenario, no losses (no return to WATCH).
 
 Details: [docs/02_experiment_data.md](docs/02_experiment_data.md), roadmap and measurement plan: [docs/05_roadmap_2026-11-19.md](docs/05_roadmap_2026-11-19.md), predictive PD: [docs/07_predictive_pd_2026-11-29.md](docs/07_predictive_pd_2026-11-29.md) (Japanese).
 

@@ -1,12 +1,12 @@
 name: colcon-build
 
-# NOTE (PX4.4, 2026-11-18):
-#   microsoft/onnxruntime が GitHub から消えており、下の「Install ONNX Runtime C++ SDK」の
-#   ダウンロードが 404 で失敗する。そのため push / pull_request での自動実行を止め、
-#   手動実行（Actions タブ → Run workflow）だけにしている。
-#   ONNX Runtime が再び入手できるようになったら、下の on: に push / pull_request を戻す。
-#   （TensorRT は CI に無いので、px2 の provider "trt" は自動で無効になってビルドされる）
+# ONNX Runtime の C++ SDK は NuGet の公式パッケージ Microsoft.ML.OnnxRuntime から取る
+# （2026-12-02。microsoft/onnxruntime の GitHub のリリースが取れなくなったため。Docker/Dockerfile と同じ取り方）
+# .nupkg は zip: ヘッダー = build/native/include、ライブラリ = runtimes/linux-x64/native
+# （TensorRT は CI に無いので、px2 の provider "trt" は自動で無効になってビルドされる）
 on:
+  push:
+  pull_request:
   workflow_dispatch:
 
 concurrency:
@@ -36,7 +36,9 @@ jobs:
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y \
+            binutils \
             build-essential \
+            python3 \
             ca-certificates \
             curl \
             gzip \
@@ -45,39 +47,34 @@ jobs:
             python3-colcon-common-extensions \
             python3-rosdep
 
-      - name: Install ONNX Runtime C++ SDK
+      - name: Install ONNX Runtime C++ SDK (NuGet)
         shell: bash
         run: |
           set -euo pipefail
 
-          archive="onnxruntime-linux-x64-${ONNXRUNTIME_VERSION}.tgz"
-          sdk_dir="/tmp/onnxruntime-linux-x64-${ONNXRUNTIME_VERSION}"
-          url="https://github.com/microsoft/onnxruntime/releases/download/v${ONNXRUNTIME_VERSION}/${archive}"
+          url="https://www.nuget.org/api/v2/package/Microsoft.ML.OnnxRuntime/${ONNXRUNTIME_VERSION}"
+          curl -L --fail --retry 3 --retry-delay 5 -o /tmp/ort.nupkg "${url}"
+          mkdir -p /tmp/ort
+          python3 -c "import zipfile; zipfile.ZipFile('/tmp/ort.nupkg').extractall('/tmp/ort')"
 
-          curl -L --fail --retry 3 --retry-delay 5 \
-            -o "/tmp/${archive}" \
-            "${url}"
-
-          tar -xzf "/tmp/${archive}" -C /tmp
-
-          # Install ONNX Runtime libraries.
-          cp -r "${sdk_dir}/lib/"* /usr/local/lib/
-
-          # Install headers in both common layouts:
-          #   1) /usr/local/include/onnxruntime_cxx_api.h
-          #   2) /usr/local/include/onnxruntime/core/session/onnxruntime_cxx_api.h
-          mkdir -p /usr/local/include
-          cp -r "${sdk_dir}/include/"* /usr/local/include/
-
-          mkdir -p /usr/local/include/onnxruntime/core/session
-          if [ -f "${sdk_dir}/include/onnxruntime_cxx_api.h" ]; then
-            cp "${sdk_dir}/include/"*.h /usr/local/include/onnxruntime/core/session/
-          elif [ -f "${sdk_dir}/include/onnxruntime/core/session/onnxruntime_cxx_api.h" ]; then
-            cp -r "${sdk_dir}/include/onnxruntime" /usr/local/include/
-          else
-            echo "ONNX Runtime C++ header was not found in downloaded SDK."
-            find "${sdk_dir}/include" -maxdepth 5 -type f | sort
+          inc=/tmp/ort/build/native/include
+          lib=/tmp/ort/runtimes/linux-x64/native
+          if [ ! -f "${inc}/onnxruntime_cxx_api.h" ] || [ ! -f "${lib}/libonnxruntime.so" ]; then
+            echo "Unexpected NuGet package layout:"
+            find /tmp/ort -maxdepth 4 | sort | head -100
             exit 1
+          fi
+
+          # px2 includes <onnxruntime/core/session/onnxruntime_cxx_api.h>.
+          # Install headers in both common layouts.
+          mkdir -p /usr/local/include/onnxruntime/core/session
+          cp "${inc}/"*.h /usr/local/include/
+          cp "${inc}/"*.h /usr/local/include/onnxruntime/core/session/
+
+          cp "${lib}/libonnxruntime.so"* /usr/local/lib/
+          soname=$(objdump -p /usr/local/lib/libonnxruntime.so | awk '/SONAME/{print $2}')
+          if [ -n "${soname}" ] && [ "${soname}" != "libonnxruntime.so" ]; then
+            ln -sf libonnxruntime.so "/usr/local/lib/${soname}"
           fi
 
           ldconfig

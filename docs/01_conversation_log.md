@@ -1,7 +1,7 @@
 # 01. 構築ログ（prompt と回答の記録）— PX on Jetson Orin Nano
 
 > **注**: この記録は PX4.3 のフォルダ構成（`Docker/docker_enter_jetson.sh`、`Dockerfile.jetson`、`bench/convert_trt.sh`、`setup_serial.sh` など）の時点で書いたもの。
-> PX4.4 での改名・移動は [PX4.3_archive/README.md](../PX4.3_archive/README.md)、今のコマンドは [03_commands.md](03_commands.md) を参照。
+> PX4.4 で使わなくなった v4.3 のファイルは [PX-v4.3-SensorField（night/pattern-C）](https://github.com/madara-tribe/PX-v4.3-SensorField/tree/night/pattern-C)、今のコマンドは [03_commands.md](03_commands.md) を参照。
 
 new-px-rep（Jetson GPU 版 PX）の構築記録。日付は JST。
 各項目は「自分の prompt → 回答の要点 → 重要なデータ / コマンド」の順。
@@ -15,8 +15,8 @@ new-px-rep（Jetson GPU 版 PX）の構築記録。日付は JST。
 - **prompt**: Jetson Orin のセットアップに、写真のパーツ（電源コード 2 種、DP→HDMI 変換、ケース）で足りるか。
 - **回答**:
   - 電源は日本プラグ付き AC アダプタ（DC バレルジャック、付属品は 19V）を使う。米国 3 ピンコードは不要。
-  - Orin Nano の映像出力は DisplayPort のみ。DP→HDMI 変換（サンワ AD-DPHD04、パッシブ）で会社の HDMI モニタに出せる。映らなければアクティブ変換。
-  - キーボード・マウスは USB-A 有線なら会社のもので可。microSD は 64GB 以上（UHS-1）。Wi-Fi は内蔵。
+  - Orin Nano の映像出力は DisplayPort のみ。DP→HDMI 変換（サンワ AD-DPHD04、パッシブ）で HDMI モニタに出せる。映らなければアクティブ変換。
+  - キーボード・マウスは USB-A 有線なら手持ちのもので可。microSD は 64GB 以上（UHS-1）。Wi-Fi は内蔵。
 - **データ**: 開発キットの USB-A は 4 ポート。初期設定後は SSH で操作できるのでモニタは最初だけ。
 
 ### A-2. JetPack の版とダウンロード先（11/09）
@@ -46,25 +46,25 @@ new-px-rep（Jetson GPU 版 PX）の構築記録。日付は JST。
 ## B. SSH・ネットワーク・リモート操作
 
 ### B-1. `ip a` / ssh の状態確認と Mac からの接続（11/17）
-- **回答**: SSH は active（port 22、自動起動）。Wi-Fi `wlP1p1s0` の IP は 192.168.68.65（DHCP なので変わる）。タイムゾーンが EST になっている。
-- **コマンド**: `ssh hagi@192.168.68.65`、`ssh-copy-id`、`~/.ssh/config` に `Host ori`。
+- **回答**: SSH は active（port 22、自動起動）。Wi-Fi `wlP1p1s0` の IP は <WIFI_IP>（DHCP なので変わる）。タイムゾーンが EST になっている。
+- **コマンド**: `ssh <user>@<WIFI_IP>`、`ssh-copy-id`、`~/.ssh/config` に `Host ori`。
 
 ### B-2. テザリング中の SSH（11/17）
-- **データ**: テザリング時の IP は 172.20.10.2。Mac からの ping が全て timeout。
-- **回答**: Mac が同じテザリングにいるか確認。端末間通信が止められている場合は **Tailscale** か **USB-C 直結（`ssh hagi@192.168.55.1`）**。
+- **データ**: テザリング時の IP は <TETHERING_IP>。Mac からの ping が全て timeout。
+- **回答**: Mac が同じテザリングにいるか確認。端末間通信が止められている場合は **Tailscale** か **USB-C 直結（`ssh <user>@192.168.55.1`）**。
 
 ### B-3. Tailscale・VNC の常時接続設定（11/17）
-- **prompt**: 起動と同時に VNC、IP を常に同じに、Mac の ssh/config を設定（DGX 用 login.txt を参考に）。
+- **prompt**: 起動と同時に VNC、IP を常に同じに、Mac の ssh/config を設定。
 - **回答**: `login_ori.txt` を作成。
   - IP 固定は Tailscale の IP / 名前で代替（Wi-Fi の IP はこちらで固定できない）。管理画面で Disable key expiry。
   - x11vnc を systemd サービス化（自動ログイン必須、`-localhost`）。
-  - Mac 側は DGX（15900）と被らないよう `LocalForward 15901`。
+  - Mac 側は別のトンネル（15900）と被らないよう `LocalForward 15901`。
   - モニタを外す場合は DP ダミープラグ推奨。
 - **途中のつまずき**: heredoc 貼り付けで `>` が出て止まった → 続きを貼り、行頭に `EOF` だけを書く。
-- **結果**: x11vnc は active（127.0.0.1:5900）。Tailscale 上の名前は `ori` ではなく **hagi-desktop（100.103.158.11）**。
+- **結果**: x11vnc は active（127.0.0.1:5900）。Tailscale 上の名前は `ori` ではなく **<jetson-hostname>（<TAILSCALE_IP>）**。
 
-### B-4. 192.168.68.65 で SSH できない（11/18）
-- **回答**: Wi-Fi の IP はネットワークごとに変わる（192.168.68.65 → 172.20.10.2 → 192.168.50.84）。**`ssh hagi@100.103.158.11`（Tailscale）を使う。**
+### B-4. Wi-Fi の IP で SSH できない（11/18）
+- **回答**: Wi-Fi の IP はネットワークごとに変わる（Wi-Fi A → テザリング → Wi-Fi B）。**`ssh <user>@<TAILSCALE_IP>`（Tailscale）を使う。**
 
 ---
 
@@ -96,7 +96,7 @@ new-px-rep（Jetson GPU 版 PX）の構築記録。日付は JST。
 
 ### C-5. GPU 版 ONNX Runtime（make jetson-gpu）が作れない（11/18）
 - `git clone` で `could not read Username` → tar.gz ダウンロードに変更 → `wget` が 404。
-- 確認すると **microsoft/onnxruntime のリポジトリ自体が GitHub から消えていた**（API も Not Found。会社 Wi-Fi / テザリング / Mac すべて同じ。Hacker News でも報告あり）。
+- 確認すると **microsoft/onnxruntime のリポジトリ自体が GitHub から消えていた**（API も Not Found。Wi-Fi / テザリング / Mac すべて同じ。Hacker News でも報告あり）。
 - **結論**: GPU 版 ORT はビルドしない。**TensorRT を直接使う方針に変更。** CPU 版イメージは中に ORT 1.14 があるので使える（作り直すと失敗するので `docker save` で保存）。
 
 ---

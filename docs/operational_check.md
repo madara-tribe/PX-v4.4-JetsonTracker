@@ -1,12 +1,12 @@
 # PX4.4 移行後の動作確認手順（2026-11-18 実施・確認済み）
 
-PX4.3 のフォルダ（`~/Downloads/place/SensorFireld-PX4.3-night-pattern-C`）から PX4 リポジトリに移したときの確認手順。
+PX4.3 のフォルダ（`~/PX-v4.3-SensorField`）から PX4 リポジトリに移したときの確認手順。
 CPU / TensorRT FP16 / FP32 の 3 モードで動作を確認した。
 
 ```bash
 # 🟩 Jetson：重いファイルを旧フォルダからコピー
 cd ~/PX4
-OLD=~/Downloads/place/SensorFireld-PX4.3-night-pattern-C/SeamlessTrack
+OLD=~/PX-v4.3-SensorField/SeamlessTrack
 cp $OLD/src/px2/weights/yolo11.onnx SeamlessTrack/src/px2/weights/
 cp $OLD/engines/yolo11_fp16.engine $OLD/engines/yolo11_fp32.engine SeamlessTrack/engines/
 

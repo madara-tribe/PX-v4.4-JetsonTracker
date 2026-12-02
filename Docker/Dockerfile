@@ -8,9 +8,10 @@
 #  推論: PROVIDER=cpu → ONNX Runtime CPU / PROVIDER=trt → TensorRT（ベースに同梱）
 #
 #  ONNX Runtime の入手:
-#    microsoft/onnxruntime が GitHub から消えているため、ダウンロードは失敗する。
-#    Docker/third_party/onnxruntime-1.14.1-aarch64.tgz を置けば、そちらを使う。
-#    （既存イメージから取り出す: ../scripts/export_ort_from_image.sh）
+#    1) Docker/third_party/onnxruntime-1.14.1-aarch64.tgz があれば、それを使う
+#       （既存イメージから取り出す: ../scripts/export_ort_from_image.sh）
+#    2) 無ければ NuGet の公式パッケージ Microsoft.ML.OnnxRuntime から取る
+#       （microsoft/onnxruntime が 2026-11-17 ごろから GitHub で 404 のため）
 # ============================================================
 ARG BASE_IMAGE=nvcr.io/nvidia/l4t-jetpack:r36.4.0
 FROM ${BASE_IMAGE}
@@ -58,7 +59,8 @@ RUN ROS_APT_SOURCE_VERSION=$(curl -s https://api.github.com/repos/ros-infrastruc
 # px2 includes <onnxruntime/core/session/onnxruntime_cxx_api.h>,
 # so headers are placed in that tree.
 # 1) Docker/third_party/onnxruntime-${ORT_VERSION}-aarch64.tgz があれば使う
-# 2) 無ければ GitHub からダウンロード（現在は 404 で失敗する）
+# 2) 無ければ NuGet の Microsoft.ML.OnnxRuntime（.nupkg は zip）から取る:
+#    ヘッダー = build/native/include、ライブラリ = runtimes/linux-arm64/native
 ARG ORT_VERSION=1.14.1
 COPY third_party/ /tmp/third_party/
 RUN set -e; \
@@ -66,20 +68,25 @@ RUN set -e; \
     if [ -s "$LOCAL" ]; then \
       echo "ONNX Runtime: using $LOCAL"; tar xzf "$LOCAL" -C /usr/local; \
     else \
-      echo "ONNX Runtime: downloading from GitHub"; cd /tmp; \
-      wget -q https://github.com/microsoft/onnxruntime/releases/download/v${ORT_VERSION}/onnxruntime-linux-aarch64-${ORT_VERSION}.tgz; \
-      tar xzf onnxruntime-linux-aarch64-${ORT_VERSION}.tgz; \
+      echo "ONNX Runtime: downloading from NuGet"; cd /tmp; \
+      curl -L --fail --retry 3 -o ort.nupkg \
+        "https://www.nuget.org/api/v2/package/Microsoft.ML.OnnxRuntime/${ORT_VERSION}"; \
+      mkdir -p ort && unzip -q ort.nupkg -d ort; \
       mkdir -p /usr/local/include/onnxruntime/core/session; \
-      cp -r onnxruntime-linux-aarch64-${ORT_VERSION}/include/* /usr/local/include/onnxruntime/core/session/; \
-      cp -P onnxruntime-linux-aarch64-${ORT_VERSION}/lib/libonnxruntime.so* /usr/local/lib/; \
-      rm -rf /tmp/onnxruntime-linux-aarch64-${ORT_VERSION}*; \
+      cp ort/build/native/include/*.h /usr/local/include/onnxruntime/core/session/; \
+      cp ort/runtimes/linux-arm64/native/libonnxruntime.so /usr/local/lib/; \
+      SONAME=$(objdump -p /usr/local/lib/libonnxruntime.so | awk '/SONAME/{print $2}'); \
+      if [ -n "$SONAME" ] && [ "$SONAME" != "libonnxruntime.so" ]; then \
+        ln -sf libonnxruntime.so "/usr/local/lib/$SONAME"; \
+      fi; \
+      rm -rf /tmp/ort /tmp/ort.nupkg; \
     fi; \
     ldconfig; \
     test -f /usr/local/include/onnxruntime/core/session/onnxruntime_cxx_api.h; \
     ls /usr/local/lib/libonnxruntime.so*; \
     rm -rf /tmp/third_party
 
-# ---------- user (UID/GID match host hagi; UID 0 from "sudo make" falls back to 1000) ----------
+# ---------- user (UID/GID match the host user; UID 0 from "sudo make" falls back to 1000) ----------
 ARG USER_NAME=developer
 ARG USER_UID=1000
 ARG USER_GID=1000

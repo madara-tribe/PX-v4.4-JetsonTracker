@@ -25,7 +25,6 @@ extend-exclude = [
     "SeamlessTrack/log",
     "SeamlessTrack/engines",
     "SeamlessTrack/bench/results",
-    "PX4.3_archive",
 ]
 
 [tool.ruff.lint]

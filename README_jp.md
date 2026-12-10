@@ -149,7 +149,7 @@ source install/setup.bash
 ## 動かす
 
 ```bash
-# Jetson 本体（再起動のたびに 1 回）
+# Jetson 本体（再起動のたびに 1 回。docker_enter.sh が起動後の最初の 1 回だけ自動で実行する。PERF_MODE=0 で飛ばす）
 ./scripts/perf_mode.sh
 
 # コンテナに入る
@@ -187,6 +187,7 @@ PROVIDER=trt TRT_FP16=false ./launch_px.sh    # GPU: TensorRT FP32
 | `MODEL_PATH` / `CALIB_PATH` | モデルと校正ファイル（空なら `install/px2/share/px2/weights/`） | 空 |
 | `SERVO_LAG_MS` | 撮影からサーボが動くまでの遅れ（ms）。CSV の `servo_at_capture_*` に使う | `0.0`（`PREDICT=true` で未指定なら `167.0`） |
 | `REWAKE_DELAY_MS` | WATCH に戻ってから、PIR が HIGH のままでも再起動しない時間（ms） | `1000` |
+| `YAW_TARGET` | 横の目標。`principal` = 校正の主点（光軸）、`image` = 画像の中心（2026-12-04 までの動き）。今の校正では主点は中心より約 57 px 右（約 2.8°）。追従の速さや揺れは変わらない | `principal` |
 | `PREDICT` | `true` = 予測つき PD。人の角速度を推定し、先読みした分を誤差に足す（[docs/07](docs/07_predictive_pd_2026-11-29.md)） | `false` |
 | `PREDICT_LEAD_S` | 先読みの時間（秒）。シミュレーションでは、遅れ 60〜80 ms で 0.10、120 ms で 0.133、160 ms で 0.22 | `0.1` |
 

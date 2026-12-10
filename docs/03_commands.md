@@ -20,7 +20,7 @@ REPO=~/PX4
 # 🖥 Mac → Jetson にログイン（どのネットワークでも可）
 ssh <user>@<TAILSCALE_IP>
 
-# 🟩 Jetson：性能を最大に固定（再起動のたびに 1 回）
+# 🟩 Jetson：性能を最大に固定（再起動のたびに 1 回。2026-12-04 から docker_enter.sh が自動で実行する。PERF_MODE=0 で飛ばす）
 cd $REPO && ./scripts/perf_mode.sh
 
 # 🟩 Jetson：コンテナに入る
@@ -244,6 +244,7 @@ PROVIDER=trt TRT_FP16=false ./launch_px.sh     # TensorRT FP32
 | `SAVE_DIR` | 検出画像の保存先 | `SeamlessTrack/frames` |
 | `MODEL_PATH` / `CALIB_PATH` | モデルと校正ファイル（空なら `install/px2/share/px2/weights/`） | 空 |
 | `SERVO_LAG_MS` | サーボが指令に追いつくまでの遅れ（ms）。CSV の `servo_at_capture_*` に使う。`PREDICT=true` のときは制御にも効く | `0.0`（`PREDICT=true` で未指定なら `167.0`） |
+| `YAW_TARGET` | 横の目標。`principal` = 校正の主点（光軸）、`image` = 画像の中心（2026-12-04 までの動き）。主点は中心より約 57 px 右（約 2.8°） | `principal` |
 | `PREDICT` | `true` = 予測つき PD（人の絶対角から速度を推定し、先読みした分を誤差に足す） | `false` |
 | `PREDICT_LEAD_S` | 先読みの時間（秒）。シミュレーションの調整結果: 遅れ 60〜80 ms で 0.10、120 ms で 0.13、160 ms で 0.22 | `0.1` |
 | `REWAKE_DELAY_MS` | WATCH に戻ってから、PIR が HIGH のままでも再起動しない時間（ms） | `1000` |

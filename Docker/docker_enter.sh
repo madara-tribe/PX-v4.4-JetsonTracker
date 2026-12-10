@@ -6,6 +6,11 @@
 #
 #  変数: IMAGE（既定 px-jetson:latest）  WORK_DIR（既定 ../SeamlessTrack）
 #        ARDUINO_DEV（既定 /dev/ttyACM0）
+#        PERF_MODE（既定 1。0 で性能固定を飛ばす）
+#
+#  起動のたびに 1 回だけ scripts/perf_mode.sh（MAXN + jetson_clocks）を実行する。
+#  jetson_clocks は再起動で戻るので、/run（再起動で消える）に印を置いて 2 回目以降は飛ばす。
+#  忘れると推論が 6 → 20 ms に落ちる。sudo のパスワードを聞かれることがある。
 # ============================================================
 set -euo pipefail
 
@@ -16,6 +21,25 @@ WORK_DIR="${WORK_DIR:-$(cd "$(dirname "$0")/../SeamlessTrack" && pwd)}"
 ARDUINO_DEV="${ARDUINO_DEV:-/dev/ttyACM0}"
 UDEV_SYMLINK="/dev/video/pir_camera"
 CONTAINER_CAM="/dev/video/pir_camera"   # must match camera_path in launch_px.sh
+
+# -------------------- performance mode (once per boot) --------------------
+PERF_MODE="${PERF_MODE:-1}"
+PERF_MARK="/run/px_perf_mode_done"
+PERF_SCRIPT="$(cd "$(dirname "$0")/.." && pwd)/scripts/perf_mode.sh"
+if [[ "$PERF_MODE" == "1" ]] && command -v nvpmodel >/dev/null 2>&1; then
+  if [[ -e "$PERF_MARK" ]]; then
+    echo "INFO: perf_mode already applied since boot ($PERF_MARK)"
+  elif [[ -x "$PERF_SCRIPT" ]] || [[ -f "$PERF_SCRIPT" ]]; then
+    echo "INFO: applying perf_mode (MAXN + jetson_clocks) — first run since boot"
+    if bash "$PERF_SCRIPT"; then
+      sudo touch "$PERF_MARK" || true
+    else
+      echo "WARN: perf_mode.sh failed. Inference may be slow (about 20 ms instead of 6 ms)."
+    fi
+  else
+    echo "WARN: $PERF_SCRIPT not found. Skipping perf_mode."
+  fi
+fi
 
 # -------------------- checks --------------------
 [[ -d "$WORK_DIR/src" ]] || { echo "ERROR: $WORK_DIR/src not found. Set WORK_DIR=..."; exit 1; }

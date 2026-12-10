@@ -14,6 +14,7 @@
 #include <cmath>
 #include <filesystem>
 #include <iostream>
+#include <stdexcept>
 #include <string>
 
 #define YOLO_INPUT_H 640
@@ -175,6 +176,17 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
   //   有効にするときは servo_lag_ms も合わせて設定すること（撮影時の指令角を正しく引くため。
   //   目安 = カメラの遅れ + シリアル + PWM 半周期 + サーボの応答 + 10 ms。シミュレーションの推定で
   //   87 ms）
+  // -------------------- 横の目標 --------------------
+  //   yaw_target : "principal"（既定。校正の主点 cx = 光軸）
+  //                または "image"（画像の中心。2026-12-03 までの動き）
+  {
+    const std::string yaw_target = declare_parameter<std::string>("yaw_target", "principal");
+    if (yaw_target != "principal" && yaw_target != "image") {
+      throw std::invalid_argument("yaw_target must be 'principal' or 'image': " + yaw_target);
+    }
+    yaw_target_principal_ = (yaw_target == "principal");
+  }
+
   predict_enable_ = declare_parameter<bool>("predict_enable", false);
   control::PredictiveParams pp;
   pp.lead_s = declare_parameter<double>("predict_lead_s", 0.10);
@@ -237,6 +249,8 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
   if (vision::loadCalibrationFile(calib_path_, active_width_, active_height_, calib_)) {
     RCLCPP_INFO(get_logger(), "Loaded calibration: (calib %dx%d -> active %dx%d)", calib_.calib_w,
                 calib_.calib_h, active_width_, active_height_);
+    RCLCPP_INFO(get_logger(), "yaw_target=%s (target x = %.1f px, image center = %.1f px)",
+                yaw_target_principal_ ? "principal" : "image", yawTargetX(), active_width_ / 2.0);
     if (calib_.aspect_mismatch) {
       RCLCPP_WARN(get_logger(),
                   "Calibration aspect ratio (%dx%d) differs from capture (%dx%d): "
@@ -324,12 +338,18 @@ void OnnxInferenceNode::enterDetectTrackMode() {
   RCLCPP_INFO(get_logger(), "px2: enter DETECT+TRACK mode");
 }
 
+// 横の目標の x 座標（px、active の大きさ）。
+// 校正の K は loadCalibrationFile で active の大きさに換算済み。
+double OnnxInferenceNode::yawTargetX() const {
+  return yaw_target_principal_ ? calib_.K.at<double>(0, 2) : active_width_ / 2.0;
+}
+
 // 軸指定でPD制御を計算する。YAW/PITCHで対象軸・誤差関数・サーボ変数を切り替える。
 double OnnxInferenceNode::computeAxisErrorDeg(Axis axis, const cv::Rect2d& box) {
   const cv::Point2f p_meas = vision::bbox::bboxCenter(box);
 
   if (axis == Axis::YAW) {
-    const cv::Point2f p_tgt(static_cast<float>(active_width_ / 2.0), p_meas.y);
+    const cv::Point2f p_tgt(static_cast<float>(yawTargetX()), p_meas.y);
     const double yaw_rad = control::yawErrFromPixels(p_meas, p_tgt, calib_.K, calib_.D);
     const double err_deg = yaw_axis_.errorDeg(yaw_rad);
     RCLCPP_DEBUG(get_logger(), "yaw_rad=%.3f | err_deg=%.2f", yaw_rad, err_deg);

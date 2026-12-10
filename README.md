@@ -150,7 +150,7 @@ source install/setup.bash
 ## Usage
 
 ```bash
-# On the Jetson host (once after each reboot)
+# On the Jetson host: docker_enter.sh runs this automatically once per boot (PERF_MODE=0 to skip)
 ./scripts/perf_mode.sh
 
 # Enter the container
@@ -188,6 +188,7 @@ PROVIDER=trt TRT_FP16=false ./launch_px.sh    # GPU: TensorRT FP32
 | `MODEL_PATH` / `CALIB_PATH` | Model and calibration files (empty = `install/px2/share/px2/weights/`) | empty |
 | `SERVO_LAG_MS` | Delay from capture until the servo moves (ms), used for the `servo_at_capture_*` CSV columns | `0.0` (`167.0` if `PREDICT=true` and unset) |
 | `REWAKE_DELAY_MS` | After returning to WATCH, do not wake again for this long even if the PIR stays HIGH | `1000` |
+| `YAW_TARGET` | Horizontal target: `principal` = calibrated principal point (optical axis), `image` = image centre (behaviour before 2026-12-04). With the current calibration the principal point is about 57 px right of the centre (about 2.8°). Tracking speed and jitter do not change | `principal` |
 | `PREDICT` | `true` = predictive PD: estimate the person's angular velocity and add the lead to the error ([docs/07](docs/07_predictive_pd_2026-11-29.md)) | `false` |
 | `PREDICT_LEAD_S` | Lead time (s). Simulation: 0.10 for a 60–80 ms delay, 0.133 for 120 ms, 0.22 for 160 ms | `0.1` |
 

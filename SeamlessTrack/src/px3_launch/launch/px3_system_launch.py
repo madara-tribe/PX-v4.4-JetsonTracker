@@ -42,6 +42,8 @@ def generate_launch_description():
     arg_servo_lag = DeclareLaunchArgument("servo_lag_ms", default_value="0.0")
     # 予測つき PD（人の絶対角から速度を推定し、先読みした分を誤差に足す）。既定は無効
     arg_pred_enable = DeclareLaunchArgument("predict_enable", default_value="false")
+    # 横の目標: principal = 校正の主点（光軸。既定）、image = 画像の中心（2026-12-03 までの動き）
+    arg_yaw_target = DeclareLaunchArgument("yaw_target", default_value="principal")
     arg_pred_lead = DeclareLaunchArgument("predict_lead_s", default_value="0.1")
     arg_pred_accel = DeclareLaunchArgument("predict_accel_sigma", default_value="150.0")
     arg_pred_meas = DeclareLaunchArgument("predict_meas_sigma", default_value="0.6")
@@ -156,6 +158,7 @@ def generate_launch_description():
                 "predict_enable": ParameterValue(
                     LaunchConfiguration("predict_enable"), value_type=bool
                 ),
+                "yaw_target": ParameterValue(LaunchConfiguration("yaw_target"), value_type=str),
                 "predict_lead_s": ParameterValue(
                     LaunchConfiguration("predict_lead_s"), value_type=float
                 ),
@@ -230,6 +233,7 @@ def generate_launch_description():
             arg_save_dir,
             arg_servo_lag,
             arg_pred_enable,
+            arg_yaw_target,
             arg_pred_lead,
             arg_pred_accel,
             arg_pred_meas,

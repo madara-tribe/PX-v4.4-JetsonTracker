@@ -138,6 +138,11 @@ private:
   bool predict_enable_ = false;
   control::PredictivePd predictor_;
 
+  // 横の目標（パラメータ yaw_target）。true = 校正の主点 cx（光軸。既定）、false = 画像の中心。
+  // 新しい校正では主点が 1016.7 px（1920 幅）で、画像の中心 960 px と約 2.8° ずれる。
+  // シミュレーション（px-mujoco の control.yaw_target: principal）と同じにするため既定は主点。
+  bool yaw_target_principal_ = true;
+
   // ===== Control params =====
   bool save_frames_ = false;
   // 死帯（度）。誤差がこの値より小さければ動かさない。
@@ -169,6 +174,7 @@ private:
   void publishWakeup(bool on);
   // 軸指定でPD制御を計算（yaw/pitch共通処理）
   double computeAxisErrorDeg(Axis axis, const cv::Rect2d& box); // 戻り値: err_deg（副作用なし）
+  double yawTargetX() const; // 横の目標の x（px）。yaw_target に従う
   void publishState(float yaw_deg, float pitch_deg);
   // 次のフレームを受け取る。戻り値 false = カメラが読めなくなった（ループを抜ける）。
   // got=false は「まだ新しいフレームが無い」（WATCH 中、またはタイムアウト）。

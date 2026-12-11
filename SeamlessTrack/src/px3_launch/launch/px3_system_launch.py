@@ -45,6 +45,8 @@ def generate_launch_description():
     # 横の目標: principal = 校正の主点（光軸。既定）、image = 画像の中心（2026-12-03 までの動き）
     arg_yaw_target = DeclareLaunchArgument("yaw_target", default_value="principal")
     arg_pred_lead = DeclareLaunchArgument("predict_lead_s", default_value="0.1")
+    # 縦の軸にも先読みを足すか（既定 false = 横だけ。2026-12-11 の実機で縦が揺れたため）
+    arg_pred_pitch = DeclareLaunchArgument("predict_pitch", default_value="false")
     arg_pred_accel = DeclareLaunchArgument("predict_accel_sigma", default_value="150.0")
     arg_pred_meas = DeclareLaunchArgument("predict_meas_sigma", default_value="0.6")
     arg_pred_max = DeclareLaunchArgument("predict_max_offset_deg", default_value="10.0")
@@ -162,6 +164,9 @@ def generate_launch_description():
                 "predict_lead_s": ParameterValue(
                     LaunchConfiguration("predict_lead_s"), value_type=float
                 ),
+                "predict_pitch": ParameterValue(
+                    LaunchConfiguration("predict_pitch"), value_type=bool
+                ),
                 "predict_accel_sigma": ParameterValue(
                     LaunchConfiguration("predict_accel_sigma"), value_type=float
                 ),
@@ -235,6 +240,7 @@ def generate_launch_description():
             arg_pred_enable,
             arg_yaw_target,
             arg_pred_lead,
+            arg_pred_pitch,
             arg_pred_accel,
             arg_pred_meas,
             arg_pred_max,

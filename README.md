@@ -20,16 +20,20 @@ Inference on the Jetson Orin Nano 8 GB (JetPack 6.2.1, TensorRT 10.3), YOLO11n 6
 The camera runs at 30 fps (33 ms per frame), so after the move to TensorRT the camera, not inference,
 limits the loop rate.
 
-Closed-loop tracking (measured on the hardware on 2026-12-01; person 2.0 m away, 31 Hz loop, Kp 0.15):
+Closed-loop tracking (measured on the hardware on 2026-12-11, both controllers on the same day; person 2.0 m away, 31 Hz loop):
 
-| Metric | Value |
-|---|---|
-| Camera-to-servo latency | ~200 ms (from the person moving until the camera starts to turn; then it turns at ~100 °/s) |
-| Mean horizontal error, `PREDICT=false` | S1 standing 1.7° (~6 cm) / S2 walking 0.74 m/s 3.9° (~14 cm) / S3 walking 0.52 m/s 2.7° (~10 cm) |
-| Mean horizontal error, `PREDICT=true` | _TBD_ |
+| Metric | PD only (`PREDICT=false`) | Predictive PD (default) |
+|---|---|---|
+| Camera-to-servo latency | ~200 ms (from the person moving until the camera starts to turn; then ~100 °/s) | same |
+| Mean horizontal error, S1 standing | 0.66° (~2 cm) | 0.65° (~2 cm) |
+| Mean horizontal error, S2 normal walk | 4.27° (~15 cm) | **2.18° (~8 cm), −49%** |
+| Mean horizontal error, S3 slow walk | 3.15° (~11 cm) | **1.51° (~5 cm), −52%** |
+| Command changes in front of a standing person (S1) | 2.8 /s | 4.4 /s |
+| Losses (return to WATCH) | 0 | 0 |
 
-Errors are the horizontal angle px2 computes between the image centre and the box centre, averaged over all detected frames
-(S1 includes walking in to the standing position). 3 runs per scenario, no losses (no return to WATCH).
+Errors are the horizontal angle px2 computes between the calibrated principal point (`YAW_TARGET=principal`) and the box
+centre, averaged over all detected frames (S1 includes walking in to the standing position). PD only: S1 1 run, S2 and S3
+3 runs each. Predictive PD: 1 run each, lead 0.12 s, KD 0.10, dead zone 1.2°, horizontal axis only.
 
 Details: [docs/02_experiment_data.md](docs/02_experiment_data.md), roadmap and measurement plan: [docs/05_roadmap_2026-11-19.md](docs/05_roadmap_2026-11-19.md), predictive PD: [docs/07_predictive_pd_2026-11-29.md](docs/07_predictive_pd_2026-11-29.md) (Japanese).
 
@@ -175,9 +179,9 @@ PROVIDER=trt TRT_FP16=false ./launch_px.sh    # GPU: TensorRT FP32
 | `TRT_ENGINE` | Engine file to use (empty = pick from `engines/` automatically) | empty |
 | `SAVE_FRAMES` | Save each detected frame as a PNG (one per frame; slows the loop) | `false` |
 | `TIMING_CSV` | Write per-frame timings, errors, and commanded angles to a CSV file | empty |
-| `KP` / `KD` | PD gains (both axes). `KP` acts as an integral gain and `KD` as a proportional gain. Its effect scales with the frame rate (0.15 at 30 fps = 0.3 at 15 fps). Measure the delay before raising `KP` | `0.15` / `0.3` |
+| `KP` / `KD` | PD gains (both axes). `KP` acts as an integral gain and `KD` as a proportional gain. Its effect scales with the frame rate (0.15 at 30 fps = 0.3 at 15 fps). Measure the delay before raising `KP` | `0.15` / `0.10` (`0.3` if `PREDICT=false`) |
 | `MAX_STEP` | Largest move per frame (degrees) | `3.0` |
-| `DEAD_ZONE` | Dead zone (degrees). Keep at 1.0 or more while commands are integers | `1.0` |
+| `DEAD_ZONE` | Dead zone (degrees). Keep at 1.0 or more while commands are integers | `1.2` (`1.0` if `PREDICT=false`) |
 | `LOST_TIMEOUT` | Seconds without a detection before returning to WATCH | `1.0` |
 | `ACTIVE_W` / `ACTIVE_H` / `ACTIVE_FPS` | Camera capture mode | `1920` / `1080` / `30.0` |
 | `CAP_BUFFER` | Frames buffered by the camera driver (0 = leave as is). With 1 this camera drops every other frame (about 15 fps) | `2` |
@@ -186,11 +190,12 @@ PROVIDER=trt TRT_FP16=false ./launch_px.sh    # GPU: TensorRT FP32
 | `LATEST_FRAME` | `true` = read the camera in a separate thread and use only the newest frame | `true` |
 | `SAVE_DIR` | Where detected frames are saved | `SeamlessTrack/frames` |
 | `MODEL_PATH` / `CALIB_PATH` | Model and calibration files (empty = `install/px2/share/px2/weights/`) | empty |
-| `SERVO_LAG_MS` | Delay from capture until the servo moves (ms), used for the `servo_at_capture_*` CSV columns | `0.0` (`167.0` if `PREDICT=true` and unset) |
+| `SERVO_LAG_MS` | Delay from capture until the servo moves (ms), used for the `servo_at_capture_*` CSV columns | `167.0` (`0.0` if `PREDICT=false`) |
 | `REWAKE_DELAY_MS` | After returning to WATCH, do not wake again for this long even if the PIR stays HIGH | `1000` |
 | `YAW_TARGET` | Horizontal target: `principal` = calibrated principal point (optical axis), `image` = image centre (behaviour before 2026-12-04). With the current calibration the principal point is about 57 px right of the centre (about 2.8°). Tracking speed and jitter do not change | `principal` |
-| `PREDICT` | `true` = predictive PD: estimate the person's angular velocity and add the lead to the error ([docs/07](docs/07_predictive_pd_2026-11-29.md)) | `false` |
-| `PREDICT_LEAD_S` | Lead time (s). Simulation: 0.10 for a 60–80 ms delay, 0.133 for 120 ms, 0.22 for 160 ms | `0.1` |
+| `PREDICT` | `true` = predictive PD: estimate the person's angular velocity and add the lead to the error ([docs/07](docs/07_predictive_pd_2026-11-29.md)). `false` = PD only | `true` |
+| `PREDICT_LEAD_S` | Lead time (s). Simulation tuning gave 0.18; on the robot (2026-12-11) 0.12 removed the horizontal jitter in front of a standing person | `0.12` |
+| `PREDICT_PITCH` | `true` = also add the lead on the vertical axis. On the robot this made the vertical command jitter in front of a standing person | `false` |
 
 To test the camera, inference and servos without the PIR sensor, see "Checking the wiring" in [docs/WIRING.md](docs/WIRING.md).
 

@@ -176,6 +176,8 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
   //   有効にするときは servo_lag_ms も合わせて設定すること（撮影時の指令角を正しく引くため。
   //   目安 = カメラの遅れ + シリアル + PWM 半周期 + サーボの応答 + 10 ms。シミュレーションの推定で
   //   87 ms）
+  //   predict_pitch  : 縦の軸にも先読みを足すか（既定 false = 横だけ）。2026-12-11 の実機で、
+  //                    止まった人の前で縦の指令が揺れた（枠の上下の揺れを速度と見なすため）
   // -------------------- 横の目標 --------------------
   //   yaw_target : "principal"（既定。校正の主点 cx = 光軸）
   //                または "image"（画像の中心。2026-12-03 までの動き）
@@ -190,6 +192,8 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
   predict_enable_ = declare_parameter<bool>("predict_enable", false);
   control::PredictiveParams pp;
   pp.lead_s = declare_parameter<double>("predict_lead_s", 0.10);
+  pp.yaw = true;
+  pp.pitch = declare_parameter<bool>("predict_pitch", false);
   pp.accel_sigma = declare_parameter<double>("predict_accel_sigma", 150.0);
   pp.meas_sigma = declare_parameter<double>("predict_meas_sigma", 0.6);
   pp.max_offset_deg = declare_parameter<double>("predict_max_offset_deg", 10.0);
@@ -281,8 +285,9 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
               "dead_zone=(%.1f, %.1f) deg, lost_timeout=%.2f s",
               yaw_axis_.Kp, pitch_axis_.Kp, yaw_axis_.Kd, pitch_axis_.Kd, max_step_deg,
               yaw_dead_zone_deg_, pitch_dead_zone_deg_, lost_timeout_s_);
-  RCLCPP_INFO(get_logger(), "px2: predictive PD %s (lead=%.3f s, servo_lag=%.1f ms)",
-              predict_enable_ ? "ENABLED" : "disabled", pp.lead_s, servo_lag_ms_);
+  RCLCPP_INFO(get_logger(), "px2: predictive PD %s (lead=%.3f s, servo_lag=%.1f ms, pitch=%s)",
+              predict_enable_ ? "ENABLED" : "disabled", pp.lead_s, servo_lag_ms_,
+              pp.pitch ? "on" : "off");
 
   timer_ = create_wall_timer(50ms, std::bind(&OnnxInferenceNode::callbackInference, this));
 }

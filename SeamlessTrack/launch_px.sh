@@ -34,13 +34,16 @@
 #    SERVO_LAG_MS   サーボが指令に追いつくまでの遅れ（ms）。CSV の servo_at_capture_* に効く。
 #                   PREDICT=true のときは制御にも効く（撮影時の指令角を引く）。
 #                   カメラの遅れ + シリアル + PWM 半周期 + サーボの応答 + 10 ms が目安
-#                   （シミュレーションの推定で 87 ms。実機を測ったら置き換える）
+#                   PREDICT=true で未指定なら 167（カメラの遅れ 140 + シリアル 2 + PWM 半周期 10 + 応答 5 + 10）
 #    YAW_TARGET     横の目標。principal（既定）= 校正の主点（光軸）、image = 画像の中心（2026-12-03 までの動き）。
 #                   主点は画像の中心より約 57 px 右（新しい校正、1920 幅）。追従の速さや揺れは変わらない
-#    PREDICT        true = 予測つき PD（人の絶対角から速度を推定し、先読みした分を誤差に足す）。
-#                   既定は false（今までと同じ）。true で SERVO_LAG_MS が未指定なら 87 にする
-#    PREDICT_LEAD_S 先読みの時間（秒、既定 0.1）。シミュレーションの調整結果: 遅れ 60〜80 ms で 0.10、
-#                   120 ms で 0.13、160 ms で 0.22（カメラの遅れが長いほど長くする）
+#    PREDICT        true = 予測つき PD（既定）。人の絶対角から速度を推定し、先読みした分を誤差に足す。
+#                   false = PD だけ（2026-12 までの既定）。KD と DEAD_ZONE の既定も切り替わる
+#                   （予測つき PD: KD 0.10・DEAD_ZONE 1.2、PD だけ: KD 0.3・DEAD_ZONE 1.0）
+#    PREDICT_LEAD_S 先読みの時間（秒、既定 0.12）。シミュレーションの調整値は 0.18 だったが、
+#                   2026-12-11 の実機で 0.18 は止まった人の前で横が揺れたため 0.12 にした
+#    PREDICT_PITCH  true = 縦の軸にも先読みを足す。既定 false（横だけ）。実機で縦に足すと、
+#                   止まった人の前で縦の指令が揺れた（枠の上下の揺れを速度と見なすため）
 #    REWAKE_DELAY_MS  WATCH に戻ってから、PIR が HIGH のままでも再起動しない時間（ms）
 #    SAVE_DIR       検出画像の保存先（既定は このスクリプトの場所/frames）
 #    MODEL_PATH / CALIB_PATH  モデルと校正ファイル（空なら install/px2/share/px2/weights/）
@@ -53,10 +56,18 @@ TRT_ENGINE="${TRT_ENGINE:-}"          # 使う .engine（空なら engines/ を�
 SAVE_FRAMES="${SAVE_FRAMES:-false}"   # true にすると検出フレームごとに PNG を 1 枚保存（ループが遅くなる）
 TIMING_CSV="${TIMING_CSV:-}"          # 計測 CSV の出力先（空なら書かない）
 
+# 既定は予測つき PD（PX4.4 の実機の確認のあとに切り替えた）。PREDICT=false で今までの PD に戻る。
+# KD と DEAD_ZONE の既定は制御ごとに違う（シミュレーションで遅れ 140 ms に合わせて調整した値を丸めたもの）
+PREDICT="${PREDICT:-true}"            # true = 予測つき PD、false = PD だけ
 KP="${KP:-0.15}"
-KD="${KD:-0.3}"
+if [[ "${PREDICT}" == "true" ]]; then
+  KD="${KD:-0.10}"
+  DEAD_ZONE="${DEAD_ZONE:-1.2}"
+else
+  KD="${KD:-0.3}"
+  DEAD_ZONE="${DEAD_ZONE:-1.0}"
+fi
 MAX_STEP="${MAX_STEP:-3.0}"
-DEAD_ZONE="${DEAD_ZONE:-1.0}"
 LOST_TIMEOUT="${LOST_TIMEOUT:-1.0}"
 ACTIVE_W="${ACTIVE_W:-1920}"
 ACTIVE_H="${ACTIVE_H:-1080}"
@@ -66,8 +77,8 @@ CAM_FIXED_FPS="${CAM_FIXED_FPS:-true}"
 CAMERA_DEV="${CAMERA_DEV:-/dev/video/pir_camera}"
 LATEST_FRAME="${LATEST_FRAME:-true}"
 YAW_TARGET="${YAW_TARGET:-principal}" # 横の目標: principal = 校正の主点（光軸）、image = 画像の中心（旧）
-PREDICT="${PREDICT:-false}"           # true = 予測つき PD
-PREDICT_LEAD_S="${PREDICT_LEAD_S:-0.1}"
+PREDICT_LEAD_S="${PREDICT_LEAD_S:-0.12}"
+PREDICT_PITCH="${PREDICT_PITCH:-false}" # true = 縦の軸にも先読みを足す（既定は横だけ）
 if [[ "${PREDICT}" == "true" ]]; then
   # 撮影 → サーボが動くまで。旧 87 はカメラの遅れ 60 ms の推定から。実測(2026-12-01)でカメラの遅れが
   # 140 ms になったので 60 → 140 に置き換えて 167。PREDICT を使う前に px-mujoco の replay で確かめる
@@ -92,7 +103,7 @@ if [[ "${PROVIDER}" == "trt" && -z "${TRT_ENGINE}" ]]; then
 fi
 [[ -n "${TRT_ENGINE}" ]] && echo "INFO: TensorRT engine = ${TRT_ENGINE}"
 echo "INFO: control KP=${KP} KD=${KD} MAX_STEP=${MAX_STEP} DEAD_ZONE=${DEAD_ZONE} LOST_TIMEOUT=${LOST_TIMEOUT}"
-echo "INFO: predict=${PREDICT} predict_lead_s=${PREDICT_LEAD_S} servo_lag_ms=${SERVO_LAG_MS} yaw_target=${YAW_TARGET}"
+echo "INFO: predict=${PREDICT} predict_lead_s=${PREDICT_LEAD_S} predict_pitch=${PREDICT_PITCH} servo_lag_ms=${SERVO_LAG_MS} yaw_target=${YAW_TARGET}"
 echo "INFO: camera ${ACTIVE_W}x${ACTIVE_H} @ ${ACTIVE_FPS} buffer=${CAP_BUFFER} latest_frame=${LATEST_FRAME} save_frames=${SAVE_FRAMES}"
 
 # 暗い所で自動露出が fps を下げないようにする（カメラを開く前に設定する）
@@ -136,6 +147,7 @@ ros2 launch px3_launch px3_system_launch.py \
   predict_enable:=${PREDICT} \
   yaw_target:=${YAW_TARGET} \
   predict_lead_s:=${PREDICT_LEAD_S} \
+  predict_pitch:=${PREDICT_PITCH} \
   rewake_delay_ms:=${REWAKE_DELAY_MS} \
   lost_timeout_s:=${LOST_TIMEOUT} \
   conf_threshold:=0.25 \

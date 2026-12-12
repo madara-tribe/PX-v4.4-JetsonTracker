@@ -35,7 +35,7 @@
 #                   PREDICT=true のときは制御にも効く（撮影時の指令角を引く）。
 #                   カメラの遅れ + シリアル + PWM 半周期 + サーボの応答 + 10 ms が目安
 #                   PREDICT=true で未指定なら 167（カメラの遅れ 140 + シリアル 2 + PWM 半周期 10 + 応答 5 + 10）
-#    YAW_TARGET     横の目標。principal（既定）= 校正の主点（光軸）、image = 画像の中心（2026-12-03 までの動き）。
+#    YAW_TARGET     横の目標。principal（既定）= 校正の主点（光軸）、image = 画像の中心（旧の動き）。
 #                   主点は画像の中心より約 57 px 右（新しい校正、1920 幅）。追従の速さや揺れは変わらない
 #    PREDICT        true = 予測つき PD（既定）。人の絶対角から速度を推定し、先読みした分を誤差に足す。
 #                   false = PD だけ（2026-12 までの既定）。KD と DEAD_ZONE の既定も切り替わる
@@ -80,8 +80,8 @@ YAW_TARGET="${YAW_TARGET:-principal}" # 横の目標: principal = 校正の主�
 PREDICT_LEAD_S="${PREDICT_LEAD_S:-0.12}"
 PREDICT_PITCH="${PREDICT_PITCH:-false}" # true = 縦の軸にも先読みを足す（既定は横だけ）
 if [[ "${PREDICT}" == "true" ]]; then
-  # 撮影 → サーボが動くまで。旧 87 はカメラの遅れ 60 ms の推定から。実測(2026-12-01)でカメラの遅れが
-  # 140 ms になったので 60 → 140 に置き換えて 167。PREDICT を使う前に px-mujoco の replay で確かめる
+  # 撮影 → サーボが動くまで。カメラ 140 + シリアル 2 + PWM 半周期 10 + 応答 5 + 10 = 167 ms
+  # （内訳は docs/predictive_pd.md。実機の STEP 約 200 ms はこれにサーボが回り切る時間を足したもの）
   SERVO_LAG_MS="${SERVO_LAG_MS:-167.0}"
 else
   SERVO_LAG_MS="${SERVO_LAG_MS:-0.0}"

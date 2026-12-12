@@ -33,7 +33,9 @@ Jetson Orin Nano 8GB（JetPack 6.2.1、TensorRT 10.3）、YOLO11n 640×640、オ
 ずれは、px2 が計算する校正の主点（`YAW_TARGET=principal`）と枠の中心の横の角度を、検出できたフレームで平均したもの（S1 は立つ位置まで
 歩いて来る部分を含む）。PD だけは S1 1 回、S2・S3 各 3 回。予測つき PD は各 1 回、先読み 0.12 秒、KD 0.10、死帯 1.2°、横だけ。
 
-詳しい数値は [docs/02_experiment_data.md](docs/02_experiment_data.md)、計測の計画は [docs/05_roadmap_2026-11-19.md](docs/05_roadmap_2026-11-19.md)、予測つき PD は [docs/07_predictive_pd_2026-11-29.md](docs/07_predictive_pd_2026-11-29.md)。
+cm は 2 m 先での換算（[docs/CONVENTIONS.md](docs/CONVENTIONS.md)）。詳しい数値は [docs/02_experiment_data.md](docs/02_experiment_data.md)、生の CSV は [docs/data/real/](docs/data/real/README.md)、予測つき PD は [docs/predictive_pd.md](docs/predictive_pd.md)。
+
+残っていること（詳しくは [docs/IDS.md](docs/IDS.md)）: ID 追跡（別の人に乗り換えない。段階 11）、720p を既定にする・person 専用モデル・シリアル受信の修正（段階 10）、配線の強化（段階 8）。
 
 ## システム構成
 
@@ -53,7 +55,7 @@ px3 ──Telemetrix──▶ Arduino D10 / D9 ─▶ パン / チルトのサ�
 | 推論 | ONNX Runtime CPU | **TensorRT FP16 / FP32**、または ONNX Runtime CPU を起動時に選べる（`PROVIDER`） |
 | 1 フレームの時間 | — | FP16 で前処理・後処理込み 10.3 ms（CPU は約 88 ms） |
 | カメラ | 制御ループの中で読む | 別スレッドで読み、最新の 1 枚だけを使う（遅延が減る）。暗くても 30 fps を保つ（`CAM_FIXED_FPS`、`CAP_BUFFER=2`） |
-| 予測 | — | 予測つき PD（`PREDICT`、既定は無効）：軸ごとの等速度のカルマンフィルタで人の角速度を推定し、`PREDICT_LEAD_S` だけ先読みした分を誤差に足して、カメラからサーボまでの遅れを補う。Python の実装との一致をテストで確認 |
+| 予測 | — | 予測つき PD（`PREDICT`、既定）：軸ごとの等速度のカルマンフィルタで人の角速度を推定し、`PREDICT_LEAD_S` だけ先読みした分を誤差に足して、カメラからサーボまでの遅れを補う。Python の実装との一致をテストで確認 |
 | PIR での起動 | 立ち上がりで判定（取りこぼすことがあった） | 今の値で判定し、HIGH の間は起動する（F25）。再起動までの待ち時間あり |
 | WATCH に戻る条件 | 検出なしが N フレーム続いたら | 検出なしが `LOST_TIMEOUT` 秒続いたら |
 | ROS 2 / コンテナ | Foxy、x86 の Docker | Humble、L4T（JetPack r36.4）の Docker |
@@ -92,7 +94,7 @@ SeamlessTrack/     ROS 2 ワークスペース（コンテナ内で /ros2_ws/wor
 scripts/           Jetson 本体で使うスクリプト（初期設定、性能モード、イメージ保存 など）
 calibration/       PIR・サーボの確認と、カメラの内部パラメータ（calib_result_ir.yaml）を作る道具（Jetson 本体で実行。run_camera_calib.sh）
 ci_checks/         CI のチェック（run_local.sh で手元でも実行できる）
-docs/              配線、構築ログ、実験データ、コマンド集
+docs/              配線、実験データ、コマンド集、決まりごと、番号の一覧、実機の記録（data/real/）、過去の記録
 ```
 
 ---
@@ -190,8 +192,8 @@ PROVIDER=trt TRT_FP16=false ./launch_px.sh    # GPU: TensorRT FP32
 | `MODEL_PATH` / `CALIB_PATH` | モデルと校正ファイル（空なら `install/px2/share/px2/weights/`） | 空 |
 | `SERVO_LAG_MS` | 撮影からサーボが動くまでの遅れ（ms）。CSV の `servo_at_capture_*` に使う | `167.0`（`PREDICT=false` なら `0.0`） |
 | `REWAKE_DELAY_MS` | WATCH に戻ってから、PIR が HIGH のままでも再起動しない時間（ms） | `1000` |
-| `YAW_TARGET` | 横の目標。`principal` = 校正の主点（光軸）、`image` = 画像の中心（2026-12-04 までの動き）。今の校正では主点は中心より約 57 px 右（約 2.8°）。追従の速さや揺れは変わらない | `principal` |
-| `PREDICT` | `true` = 予測つき PD。人の角速度を推定し、先読みした分を誤差に足す（[docs/07](docs/07_predictive_pd_2026-11-29.md)）。`false` = PD だけ | `true` |
+| `YAW_TARGET` | 横の目標。`principal` = 校正の主点（光軸）、`image` = 画像の中心（旧の動き）。今の校正では主点は中心より約 57 px 右（約 2.8°）。追従の速さや揺れは変わらない | `principal` |
+| `PREDICT` | `true` = 予測つき PD。人の角速度を推定し、先読みした分を誤差に足す（[docs/predictive_pd.md](docs/predictive_pd.md)）。`false` = PD だけ | `true` |
 | `PREDICT_LEAD_S` | 先読みの時間（秒）。シミュレーションの調整値は 0.18 だったが、実機（2026-12-11）で止まった人の前の横の揺れが消える 0.12 にした | `0.12` |
 | `PREDICT_PITCH` | `true` = 縦の軸にも先読みを足す。実機で縦に足すと、止まった人の前で縦の指令が揺れた | `false` |
 
@@ -247,13 +249,13 @@ Tailscale と SSH で、どのネットワークからでも入れる。VNC は 
 | ファイル | 内容 |
 |---|---|
 | [docs/WIRING.md](docs/WIRING.md) | 配線図と接続表 |
-| [docs/01_conversation_log.md](docs/01_conversation_log.md) | 構築ログ（何をして、何が起きて、どう直したか） |
-| [docs/02_experiment_data.md](docs/02_experiment_data.md) | 環境・計測結果・エラー一覧 |
-| [docs/03_commands.md](docs/03_commands.md) | 用途別のコマンド集 |
-| [docs/04_fix_log_2026-11-19.md](docs/04_fix_log_2026-11-19.md) | 修正 F01〜F27 の記録（動きが変わった点、修正箇所、確認項目） |
-| [docs/05_roadmap_2026-11-19.md](docs/05_roadmap_2026-11-19.md) | 改良ロードマップ（課題、対応済み・未対応の修正、今後の段階） |
-| [docs/06_review_of_fixes_F01-F17.md](docs/06_review_of_fixes_F01-F17.md) | 修正 F01〜F17 のレビュー結果と、その対応 |
-| [docs/07_predictive_pd_2026-11-29.md](docs/07_predictive_pd_2026-11-29.md) / [predictive_pd_explained.pdf](docs/predictive_pd_explained.pdf) | 予測つき PD（足したもの、動き、パラメータ、テスト） |
+| [docs/02_experiment_data.md](docs/02_experiment_data.md) | 環境・計測結果（推論の速さ、実機の追従）・エラー一覧 |
+| [docs/03_commands.md](docs/03_commands.md) | 用途別のコマンド集（実機の追従の記録のとり方を含む） |
+| [docs/predictive_pd.md](docs/predictive_pd.md) / [predictive_pd_explained.pdf](docs/predictive_pd_explained.pdf) | 予測つき PD（動き、パラメータ、値を決めた比較、テスト） |
+| [docs/CONVENTIONS.md](docs/CONVENTIONS.md) | 決まりごと: 制御の呼び方（PD / 予測つき PD）、座標と符号、単位（度と cm の換算）、使う校正ファイル |
+| [docs/IDS.md](docs/IDS.md) | 番号の一覧（修正 F01〜F27、課題 1〜28、段階 1〜13、レビューの指摘、計測の場面）と今の状態 |
+| [docs/data/real/](docs/data/real/README.md) | 実機の生の記録（CSV。2026-12-01、2026-12-11）とファイル名の対応 |
+| [docs/ARCHIVE.md](docs/ARCHIVE.md) | 過去の記録（構築ログ、修正記録、レビュー、ロードマップなど）。中身は当時のまま |
 
 v4.3 にあって v4.4 で使わなくなったファイルは [PX-v4.3-SensorField（night/pattern-C）](https://github.com/madara-tribe/PX-v4.3-SensorField/tree/night/pattern-C) を参照。
 

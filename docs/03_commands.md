@@ -240,7 +240,6 @@ PROVIDER=trt TRT_FP16=false ./launch_px.sh     # TensorRT FP32
 | `CAP_BUFFER` | カメラ側に溜めるフレーム数（0 = 指定しない）。1 だとこのカメラは 1 フレームおき（約 15 fps）になる | `2` |
 | `CAM_FIXED_FPS` | `true` = 起動前に `v4l2-ctl` で `exposure_dynamic_framerate=0`（暗いときに fps が落ちないように） | `true` |
 | `CAMERA_DEV` | カメラのデバイス | `/dev/video/pir_camera` |
-| `LATEST_FRAME` | `true` = 別スレッドでカメラを読み続け、最新の 1 枚だけを使う | `true` |
 | `SAVE_DIR` | 検出画像の保存先 | `SeamlessTrack/frames` |
 | `MODEL_PATH` / `CALIB_PATH` | モデルと校正ファイル（空なら `install/px2/share/px2/weights/`） | 空 |
 | `SERVO_LAG_MS` | サーボが指令に追いつくまでの遅れ（ms）。CSV の `servo_at_capture_*` に使う。`PREDICT=true` のときは制御にも効く | `167.0`（`PREDICT=false` なら `0.0`） |
@@ -387,6 +386,21 @@ pip install clang-format==14.0.6     # CI（ubuntu-22.04）と同じ版
 ./ci_checks/run_local.sh             # チェックだけ
 ./ci_checks/run_local.sh --fix       # 整形を自動で直してからチェック
 ```
+
+px2 の制御のテスト（ROS 不要。Mac でも Jetson でも動く。`colcon test --packages-select px2` でも同じものが走る）:
+
+```bash
+# 🖥 / 🐳 場所: SeamlessTrack/src/px2
+g++ -std=c++17 -O2 -Iinclude tests/tracking_replay.cpp -o /tmp/tracking_replay
+R=../../../docs/data/real
+/tmp/tracking_replay --mode pd $R/2026-12-01/live_*.csv $R/2026-12-11/live_*.csv     # PD。全部 OK
+/tmp/tracking_replay --mode pred --lead 0.12 --yaw-only $R/2026-12-11/fin_*.csv       # 予測つき PD（既定）
+/tmp/tracking_replay --mode pred --lead 0.12 --yaw-only <新しく撮った CSV>            # 新しい記録を確かめる
+g++ -std=c++17 -O2 -Iinclude tests/timing_csv_format.cpp -o /tmp/tcf && /tmp/tcf    # CSV の形
+```
+
+- 実機の記録（`TIMING_CSV`）を、px2 の制御（`control/tracking_controller.hpp`）に流し直し、記録された指令角・`published`・`to_watch`・`pred_off` と同じになるかを見る。px2 の制御を書き換えたときに、動きが変わっていないことの確認に使う
+- PD は差 1e-3° 以内（CSV の数が 6 桁なので 5e-4° ほど残る）。予測つき PD は、予測が使う時刻が CSV に無く近似するので、差が少し大きい
 
 ---
 

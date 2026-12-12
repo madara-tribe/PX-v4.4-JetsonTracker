@@ -13,9 +13,6 @@ endif()
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(std_msgs REQUIRED)
-find_package(sensor_msgs REQUIRED)
-find_package(cv_bridge REQUIRED)
-find_package(image_transport REQUIRED)
 find_package(ament_index_cpp REQUIRED)
 find_package(custom_msgs REQUIRED)
 find_package(px3 REQUIRED)
@@ -87,7 +84,9 @@ if(PX_ENABLE_TENSORRT)
 endif()
 
 add_executable(${PROJECT_NAME}
-  src/inference.cpp
+  src/main.cpp
+  src/px2_node.cpp
+  src/px2_params.cpp
   src/yolo_inference.cpp
   ${PX_TRT_SOURCES}
 )
@@ -113,9 +112,6 @@ target_link_libraries(${PROJECT_NAME}
 ament_target_dependencies(${PROJECT_NAME}
   rclcpp
   std_msgs
-  sensor_msgs
-  cv_bridge
-  image_transport
   ament_index_cpp
   custom_msgs
   px3
@@ -157,8 +153,10 @@ install(
   DESTINATION share/${PROJECT_NAME}/weights
 )
 
-# ---- 予測つき PD の一致テスト（ROS / OpenCV 不要。colcon test で動く）----
-#   Python（px-mujoco の PredictivePD）の出力を記録した CSV と、C++ の出力を比べる
+# ---- テスト（ROS / OpenCV 不要。colcon test で動く）----
+#   predictive_pd_parity : 予測つき PD が Python（px-mujoco の PredictivePD）と同じ値を出す
+#   tracking_replay      : 実機の記録（docs/data/real/）を制御に流し直し、記録と同じ指令角が出る
+#   timing_csv_format    : 計測 CSV の見出しと 1 行の書き方が以前と同じ
 if(BUILD_TESTING)
   enable_testing()
   add_executable(predictive_pd_parity tests/predictive_pd_parity.cpp)
@@ -166,6 +164,32 @@ if(BUILD_TESTING)
   target_include_directories(predictive_pd_parity PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
   file(GLOB PX_PRED_GOLDEN ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/predictive_pd_golden_*.csv)
   add_test(NAME predictive_pd_parity COMMAND predictive_pd_parity ${PX_PRED_GOLDEN})
+
+  add_executable(tracking_replay tests/tracking_replay.cpp)
+  target_compile_features(tracking_replay PUBLIC cxx_std_17)
+  target_include_directories(tracking_replay PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  set(PX_REAL ${CMAKE_CURRENT_SOURCE_DIR}/../../../docs/data/real)
+  file(GLOB PX_REAL_PD ${PX_REAL}/2026-12-01/live_*.csv ${PX_REAL}/2026-12-11/live_*.csv)
+  file(GLOB PX_REAL_FIN ${PX_REAL}/2026-12-11/fin_*.csv)
+  file(GLOB PX_REAL_PRED12 ${PX_REAL}/2026-12-11/pred12_*.csv)
+  file(GLOB PX_REAL_PRED18 ${PX_REAL}/2026-12-11/pred_s*.csv)
+  if(PX_REAL_PD)
+    add_test(NAME tracking_replay_pd COMMAND tracking_replay --mode pd ${PX_REAL_PD})
+    add_test(NAME tracking_replay_predict_default
+             COMMAND tracking_replay --mode pred --lead 0.12 --yaw-only ${PX_REAL_FIN})
+    add_test(NAME tracking_replay_predict_012
+             COMMAND tracking_replay --mode pred --lead 0.12 --tol 0.5 ${PX_REAL_PRED12})
+    add_test(NAME tracking_replay_predict_018
+             COMMAND tracking_replay --mode pred --lead 0.18 --tol 0.5 --max-mismatch 1
+                     ${PX_REAL_PRED18})
+  else()
+    message(STATUS "px2: docs/data/real が見つからないので tracking_replay を登録しない")
+  endif()
+
+  add_executable(timing_csv_format tests/timing_csv_format.cpp)
+  target_compile_features(timing_csv_format PUBLIC cxx_std_17)
+  target_include_directories(timing_csv_format PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  add_test(NAME timing_csv_format COMMAND timing_csv_format)
 endif()
 
 ament_package()

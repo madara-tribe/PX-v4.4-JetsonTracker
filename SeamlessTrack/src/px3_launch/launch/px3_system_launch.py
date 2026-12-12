@@ -17,11 +17,12 @@ def generate_launch_description():
     arg_watch_pkg = DeclareLaunchArgument("watch_pkg", default_value="px3")
     arg_watch_exec = DeclareLaunchArgument("watch_exec", default_value="watch_node")
 
+    # 既定値は launch_px.sh を何も付けずに起動したときの値（PX4.4 の既定 = 予測つき PD）。
+    # px2 の C++（px2_params.cpp）の既定とも同じ。CI（ci_checks/）が 3 か所の一致を確かめる。
     # camera
-    arg_camera = DeclareLaunchArgument("camera_path", default_value="/dev/video0")
+    arg_camera = DeclareLaunchArgument("camera_path", default_value="/dev/video/pir_camera")
 
     # px2 params
-    arg_watch_f = DeclareLaunchArgument("watch_fps", default_value="10.0")
     # 見失い判定（秒）。最後の検出からこの時間が過ぎたら WATCH に戻る
     arg_lost = DeclareLaunchArgument("lost_timeout_s", default_value="1.0")
     arg_save = DeclareLaunchArgument("save_frames", default_value="false")
@@ -32,19 +33,17 @@ def generate_launch_description():
     arg_active_f = DeclareLaunchArgument("active_fps", default_value="30.0")
     # カメラ側に溜めるフレーム数。1 だと 1 フレームおきに捨てられて fps が半分になる（2026-12-01 の計測）
     arg_cap_buf = DeclareLaunchArgument("capture_buffer_size", default_value="2")
-    # true: 別スレッドでカメラを読み続け、最新の 1 枚だけを使う
-    arg_cap_thread = DeclareLaunchArgument("capture_thread", default_value="true")
     # ファイルの場所（空なら share/px2/weights/ と /tmp/px2_frames を使う）
     arg_model_path = DeclareLaunchArgument("model_path", default_value="")
     arg_calib_path = DeclareLaunchArgument("calib_path", default_value="")
     arg_save_dir = DeclareLaunchArgument("save_dir", default_value="")
     # サーボが指令に追いつくまでの遅れ（ms）。指令角の履歴を引くときに使う
-    arg_servo_lag = DeclareLaunchArgument("servo_lag_ms", default_value="0.0")
-    # 予測つき PD（人の絶対角から速度を推定し、先読みした分を誤差に足す）。この launch の既定は無効、launch_px.sh の既定は有効（PREDICT=true）
-    arg_pred_enable = DeclareLaunchArgument("predict_enable", default_value="false")
+    arg_servo_lag = DeclareLaunchArgument("servo_lag_ms", default_value="167.0")
+    # 予測つき PD（人の絶対角から速度を推定し、先読みした分を誤差に足す）。既定は有効
+    arg_pred_enable = DeclareLaunchArgument("predict_enable", default_value="true")
     # 横の目標: principal = 校正の主点（光軸。既定）、image = 画像の中心（旧の動き）
     arg_yaw_target = DeclareLaunchArgument("yaw_target", default_value="principal")
-    arg_pred_lead = DeclareLaunchArgument("predict_lead_s", default_value="0.1")
+    arg_pred_lead = DeclareLaunchArgument("predict_lead_s", default_value="0.12")
     # 縦の軸にも先読みを足すか（既定 false = 横だけ。2026-12-11 の実機で縦が揺れたため）
     arg_pred_pitch = DeclareLaunchArgument("predict_pitch", default_value="false")
     arg_pred_accel = DeclareLaunchArgument("predict_accel_sigma", default_value="150.0")
@@ -53,16 +52,16 @@ def generate_launch_description():
     arg_pred_reset = DeclareLaunchArgument("predict_reset_after_s", default_value="0.3")
 
     # inference backend (Jetson GPU)
-    arg_ort_provider = DeclareLaunchArgument("ort_provider", default_value="tensorrt")
+    arg_ort_provider = DeclareLaunchArgument("ort_provider", default_value="trt")
     arg_trt_fp16 = DeclareLaunchArgument("trt_fp16", default_value="true")
     arg_trt_cache_dir = DeclareLaunchArgument("trt_cache_dir", default_value="/tmp/px_trt_cache")
     arg_timing_csv = DeclareLaunchArgument("timing_csv", default_value="")
     arg_trt_engine = DeclareLaunchArgument("trt_engine", default_value="")
 
-    arg_xmax = DeclareLaunchArgument("xmax", default_value="180.0")
-    arg_xmin = DeclareLaunchArgument("xmin", default_value="0.0")
-    arg_ymax = DeclareLaunchArgument("ymax", default_value="90.0")
-    arg_ymin = DeclareLaunchArgument("ymin", default_value="20.0")
+    arg_xmax = DeclareLaunchArgument("xmax", default_value="150.0")
+    arg_xmin = DeclareLaunchArgument("xmin", default_value="30.0")
+    arg_ymax = DeclareLaunchArgument("ymax", default_value="130.0")
+    arg_ymin = DeclareLaunchArgument("ymin", default_value="50.0")
 
     arg_x_center_deg = DeclareLaunchArgument("x_center_deg", default_value="90.0")
     arg_y_center_deg = DeclareLaunchArgument("y_center_deg", default_value="90.0")
@@ -82,12 +81,13 @@ def generate_launch_description():
     #   kp_* は効き方が fps に比例する。30 fps では 0.15（launch_px.sh の既定と同じ）
     arg_max_step = DeclareLaunchArgument("max_step_deg", default_value="3.0")
     arg_kp_yaw = DeclareLaunchArgument("kp_yaw", default_value="0.15")
-    arg_kd_yaw = DeclareLaunchArgument("kd_yaw", default_value="0.3")
+    arg_kd_yaw = DeclareLaunchArgument("kd_yaw", default_value="0.10")
     arg_kp_pitch = DeclareLaunchArgument("kp_pitch", default_value="0.15")
-    arg_kd_pitch = DeclareLaunchArgument("kd_pitch", default_value="0.3")
+    arg_kd_pitch = DeclareLaunchArgument("kd_pitch", default_value="0.10")
+    # kd と死帯の既定は予測つき PD の値。PD だけ（launch_px.sh の PREDICT=false）は kd 0.3、死帯 1.0
     # 死帯（度）。サーボへの指令が整数のうちは 1.0 未満にしない
-    arg_dz_yaw = DeclareLaunchArgument("dead_zone_yaw_deg", default_value="1.0")
-    arg_dz_pitch = DeclareLaunchArgument("dead_zone_pitch_deg", default_value="1.0")
+    arg_dz_yaw = DeclareLaunchArgument("dead_zone_yaw_deg", default_value="1.2")
+    arg_dz_pitch = DeclareLaunchArgument("dead_zone_pitch_deg", default_value="1.2")
 
     # ----------------------------------------------------------
     #  px2 node (px3 embedded inside)
@@ -139,7 +139,6 @@ def generate_launch_description():
                 "serial_port": LaunchConfiguration("serial_port"),
                 "baudrate": ParameterValue(LaunchConfiguration("baudrate"), value_type=int),
                 "pir_pin": ParameterValue(LaunchConfiguration("pir_pin"), value_type=int),
-                "watch_fps": ParameterValue(LaunchConfiguration("watch_fps"), value_type=float),
                 "active_width": ParameterValue(LaunchConfiguration("active_width"), value_type=int),
                 "active_height": ParameterValue(
                     LaunchConfiguration("active_height"), value_type=int
@@ -147,9 +146,6 @@ def generate_launch_description():
                 "active_fps": ParameterValue(LaunchConfiguration("active_fps"), value_type=float),
                 "capture_buffer_size": ParameterValue(
                     LaunchConfiguration("capture_buffer_size"), value_type=int
-                ),
-                "capture_thread": ParameterValue(
-                    LaunchConfiguration("capture_thread"), value_type=bool
                 ),
                 "model_path": ParameterValue(LaunchConfiguration("model_path"), value_type=str),
                 "calib_path": ParameterValue(LaunchConfiguration("calib_path"), value_type=str),
@@ -223,7 +219,6 @@ def generate_launch_description():
             # camera
             arg_camera,
             # px2 params
-            arg_watch_f,
             arg_lost,
             arg_save,
             arg_conf,
@@ -232,7 +227,6 @@ def generate_launch_description():
             arg_active_h,
             arg_active_f,
             arg_cap_buf,
-            arg_cap_thread,
             arg_model_path,
             arg_calib_path,
             arg_save_dir,

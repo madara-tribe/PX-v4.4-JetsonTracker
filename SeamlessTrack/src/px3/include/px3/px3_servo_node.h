@@ -111,7 +111,7 @@ private:
 //    （/pir/state は「立ち上がり」ではなく「今 HIGH かどうか」を表す）
 //
 //  パラメータ（serial_port / baudrate / x_center_deg / y_center_deg / pir_pin）は、
-//  px2 と同居するときは px2 から parameter_overrides で受け取る（inference.cpp の main）。
+//  px2 と同居するときは px2 から parameter_overrides で受け取る（px2 の src/main.cpp）。
 // ============================================================
 class Px3ServoNode : public rclcpp::Node {
 public:

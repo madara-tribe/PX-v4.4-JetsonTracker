@@ -187,7 +187,6 @@ PROVIDER=trt TRT_FP16=false ./launch_px.sh    # GPU: TensorRT FP32
 | `CAP_BUFFER` | カメラ側に溜めるフレーム数（0 = 指定しない）。1 だとこのカメラは 1 フレームおき（約 15 fps）になる | `2` |
 | `CAM_FIXED_FPS` | `true` = 起動前に `v4l2-ctl` で `exposure_dynamic_framerate=0`（暗いときに fps が落ちないように） | `true` |
 | `CAMERA_DEV` | カメラのデバイス | `/dev/video/pir_camera` |
-| `LATEST_FRAME` | `true` = 別スレッドでカメラを読み続け、最新の 1 枚だけを使う | `true` |
 | `SAVE_DIR` | 検出画像の保存先 | `SeamlessTrack/frames` |
 | `MODEL_PATH` / `CALIB_PATH` | モデルと校正ファイル（空なら `install/px2/share/px2/weights/`） | 空 |
 | `SERVO_LAG_MS` | 撮影からサーボが動くまでの遅れ（ms）。CSV の `servo_at_capture_*` に使う | `167.0`（`PREDICT=false` なら `0.0`） |
@@ -237,8 +236,8 @@ Tailscale と SSH で、どのネットワークからでも入れる。VNC は 
 |---|---|
 | `cpp-ci` | clang-format（14）のチェック |
 | `python-lint` | ruff の整形・lint と unit test |
-| `px-parameter-contract` | launch と C++ のパラメータが一致しているか |
-| `colcon-build` | ROS 2 全体のビルド（ONNX Runtime の C++ SDK は NuGet から取る。CI には TensorRT が無いので `trt` は自動で外してビルド） |
+| `px-parameter-contract` | launch と C++ のパラメータが一致しているか。`launch_px.sh` が渡す既定値が launch ファイルの既定と同じか |
+| `colcon-build` | ROS 2 全体のビルドと `colcon test`（ONNX Runtime の C++ SDK は NuGet から取る。CI には TensorRT が無いので `trt` は自動で外してビルド）。テスト: 予測つき PD の Python との一致、実機の記録（`docs/data/real/`）を制御に流し直して同じ指令角が出るか、計測 CSV の形 |
 
 手元で同じチェック: `./ci_checks/run_local.sh`（`--fix` で整形を自動修正）。uv と clang-format 14 が必要（Mac での実行を想定）。
 

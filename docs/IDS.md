@@ -42,7 +42,7 @@ PX4.4 の文書に出てくる番号の意味と、今の状態。番号の元�
 | F23 | C4 | 文書 | トラブル対応の表に 3 行追加 |
 | F24 | C5 | リポジトリと CI | 固定のパスをやめ、`MODEL_PATH`、`CALIB_PATH`、`SAVE_DIR` を追加 |
 | F25 | 課題 14 | PIR | PIR の起動を「今 HIGH かどうか」で判定する(段階 9a) |
-| F26 | 課題 8 | 遅延とカメラ | 別スレッドでカメラを読み、最新の 1 枚だけを使う(`LATEST_FRAME`)。CSV に `frame_age_ms` |
+| F26 | 課題 8 | 遅延とカメラ | 別スレッドでカメラを読み、最新の 1 枚だけを使う。CSV に `frame_age_ms`。2026-12-12 からは常にこの読み方(以前の読み方と `LATEST_FRAME`・`watch_fps` は削除) |
 | F27 | 段階 11 の準備 | 計測 | 撮影時の指令角と人の絶対角を CSV に残す(`servo_at_capture_*`、`target_abs_*`) |
 
 F 番号の付いていない、そのあとの主な変更(どれも PX4.4 に入っている):
@@ -54,6 +54,7 @@ F 番号の付いていない、そのあとの主な変更(どれも PX4.4 に�
 | 2026-12-01 | 30 fps に合わせた(`CAP_BUFFER=2`、`CAM_FIXED_FPS`、Kp 0.3 → 0.15) | `docs/02_experiment_data.md` |
 | 2026-12-04 | 横の目標を主点に(`YAW_TARGET`)。`docker_enter.sh` が性能モードを自動で入れる | `docs/CONVENTIONS.md` の 2 節 |
 | 2026-12-11 | 既定を予測つき PD に。縦の先読みを切れるようにした(`PREDICT_PITCH`) | `docs/predictive_pd.md` |
+| 2026-12-12 | px2 のコードの整理(動きは変えない)。制御を `control/tracking_controller.hpp` に、パラメータを `px2_params`、CSV を `io/timing_csv.hpp` に分けた。C++ と launch ファイルの既定値を `launch_px.sh` の値(可動範囲 横 30〜150°・縦 50〜130°、予測つき PD)にそろえた。カメラの以前の読み方(`LATEST_FRAME=false`、パラメータ `capture_thread`・`watch_fps`)を削除。修正前の動きの再現はタグ `v4.4` で行う | `docs/03_commands.md` の「CI」 |
 
 ## 課題 1〜28
 

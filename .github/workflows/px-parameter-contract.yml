@@ -12,7 +12,10 @@ on:
       - "SeamlessTrack/src/px2/**"
       - "SeamlessTrack/src/px3/**"
       - "SeamlessTrack/src/px3_launch/**"
+      - "SeamlessTrack/launch_px.sh"
       - "ci_checks/check_px_parameter_contract.py"
+      - "ci_checks/check_launch_sh_defaults.py"
+      - "ci_checks/tests/test_check_launch_sh_defaults.py"
       - "ci_checks/tests/test_check_px_parameter_contract.py"
       - "pyproject.toml"
       - "uv.lock"
@@ -44,6 +47,9 @@ jobs:
 
       - name: Test the checker
         run: uv run python -m unittest discover -s ci_checks/tests -p "test_*.py" -v
+
+      - name: Check launch_px.sh defaults against the launch file
+        run: uv run python ci_checks/check_launch_sh_defaults.py --repo-root .
 
       - name: Run PX parameter contract check
         id: contract

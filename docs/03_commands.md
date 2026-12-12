@@ -1,6 +1,6 @@
 # 03. コマンド集 — PX4（Jetson Orin Nano）
 
-用途別にまとめたコマンド（2026-11-18、PX4.4 の構成に合わせて更新）。
+用途別にまとめたコマンド。値の意味と座標・単位の決まりは [CONVENTIONS.md](CONVENTIONS.md)。
 **どこで実行するか**を各見出しに書いている：
 
 - 🖥 **Mac**：手元の Mac
@@ -20,7 +20,7 @@ REPO=~/PX4
 # 🖥 Mac → Jetson にログイン（どのネットワークでも可）
 ssh <user>@<TAILSCALE_IP>
 
-# 🟩 Jetson：性能を最大に固定（再起動のたびに 1 回。2026-12-04 から docker_enter.sh が自動で実行する。PERF_MODE=0 で飛ばす）
+# 🟩 Jetson：性能を最大に固定（再起動のたびに 1 回。docker_enter.sh が起動後の最初の 1 回だけ自動で実行する。PERF_MODE=0 で飛ばす）
 cd $REPO && ./scripts/perf_mode.sh
 
 # 🟩 Jetson：コンテナに入る
@@ -244,35 +244,31 @@ PROVIDER=trt TRT_FP16=false ./launch_px.sh     # TensorRT FP32
 | `SAVE_DIR` | 検出画像の保存先 | `SeamlessTrack/frames` |
 | `MODEL_PATH` / `CALIB_PATH` | モデルと校正ファイル（空なら `install/px2/share/px2/weights/`） | 空 |
 | `SERVO_LAG_MS` | サーボが指令に追いつくまでの遅れ（ms）。CSV の `servo_at_capture_*` に使う。`PREDICT=true` のときは制御にも効く | `167.0`（`PREDICT=false` なら `0.0`） |
-| `YAW_TARGET` | 横の目標。`principal` = 校正の主点（光軸）、`image` = 画像の中心（2026-12-04 までの動き）。主点は中心より約 57 px 右（約 2.8°） | `principal` |
+| `YAW_TARGET` | 横の目標。`principal` = 校正の主点（光軸）、`image` = 画像の中心（旧の動き）。主点は中心より約 57 px 右（約 2.8°） | `principal` |
 | `PREDICT` | `true` = 予測つき PD（人の絶対角から速度を推定し、先読みした分を誤差に足す）。`false` = PD だけ | `true` |
 | `PREDICT_LEAD_S` | 先読みの時間（秒）。シミュレーションの調整値は 0.18 だったが、実機（2026-12-11）で止まった人の前の横の揺れが消える 0.12 にした | `0.12` |
 | `PREDICT_PITCH` | `true` = 縦の軸にも先読みを足す。実機で縦に足すと、止まった人の前で縦の指令が揺れた | `false` |
 | `REWAKE_DELAY_MS` | WATCH に戻ってから、PIR が HIGH のままでも再起動しない時間（ms） | `1000` |
 
-### 予測つき PD（`PREDICT=true`）
+### 予測つき PD と PD
 
-人の「絶対角」（撮影時の指令角 + 誤差）をカルマンフィルタで追い、推定した速度 × `PREDICT_LEAD_S` を誤差に足してから PD に渡す。PD の式（Kp・Kd・死帯・`MAX_STEP`）は変わらない。`PREDICT=false`（既定）なら今までと同じ動き。
+既定は予測つき PD。PD だけで動かすときは `PREDICT=false` を付ける（`KD`、`DEAD_ZONE`、`SERVO_LAG_MS` の既定も PD の値に変わる）。中身は [predictive_pd.md](predictive_pd.md)。
 
 ```bash
-# 🐳 今の PD と比べる（同じ動き方を 2 回、記録を分ける）
-TIMING_CSV=bench/results/live_s2_pd.csv   PROVIDER=trt ./launch_px.sh
-TIMING_CSV=bench/results/live_s2_pred.csv PREDICT=true PROVIDER=trt ./launch_px.sh
-# 🖥 集計（px-mujoco 側。CSV を Mac に持ってきてから）
-python -m pxsim real --csv live_s2_pd.csv
-python -m pxsim real --csv live_s2_pred.csv
+# 🐳
+PROVIDER=trt ./launch_px.sh                        # 予測つき PD（既定）
+PREDICT=false PROVIDER=trt ./launch_px.sh          # PD
 ```
 
-- `SERVO_LAG_MS` は、撮影した時刻の指令角を引くための遅れ。カメラの遅れ + シリアル + PWM の半周期 + サーボの応答 + 10 ms が目安。旧 87 ms はカメラの遅れを 60 ms と置いた推定で、2026-12-01 の実測（カメラの遅れ 140 ms、STEP の遅れ合計 約 200 ms）に合わせて 167 ms にした。`PREDICT=true` で使う前に px-mujoco の replay で確かめる
-- CSV の末尾に `pred_off_x_deg` / `pred_off_y_deg`（誤差に足した補正）が付く。`yaw_err_deg` / `pitch_err_deg` は足す前の値
 - 起動ログに `px2: predictive PD ENABLED (lead=..., servo_lag=... ms)` が出る。`servo_lag_ms` が 0 のまま有効にすると警告が出る
-- Python（px-mujoco の `PredictivePD`）と同じ値を出すことの確認: `colcon test --packages-select px2`、または下の手順
+- CSV の末尾の `pred_off_x_deg` / `pred_off_y_deg` は、誤差に足した先読みの補正。`yaw_err_deg` / `pitch_err_deg` は足す前の値
+- シミュレーター（px-mujoco）の Python の実装と同じ値を出すことの確認: `colcon test --packages-select px2`、または下の手順
 
 ```bash
-# 🖥 / 🐳 ROS なしで確認できる
-g++ -std=c++17 -O2 -Iinclude tests/predictive_pd_parity.cpp -o /tmp/ppp   # 場所: SeamlessTrack/src/px2
+# 🖥 / 🐳 ROS なしで確認できる（場所: SeamlessTrack/src/px2）
+g++ -std=c++17 -O2 -Iinclude tests/predictive_pd_parity.cpp -o /tmp/ppp
 /tmp/ppp tests/data/predictive_pd_golden_*.csv                            # OK が 3 行出る
-# px-mujoco の PredictivePD を変えたら、正解データを作り直す
+# Python の実装を変えたら、正解データを作り直す
 python tests/gen_predictive_pd_golden.py /path/to/px-mujoco-main
 ```
 
@@ -327,7 +323,43 @@ TAG=trt_day1 BASELINE=cpu_base ./bench/2_3_trt_compare.sh       # 🐳 TensorRT 
 python3 bench/summarize.py bench/results/trt_day1 --baseline bench/results/cpu_base
 ```
 
-### 10-3. 状態の監視 🟩
+### 10-3. 実機の追従を記録する（S1〜S3、STEP）🐳
+
+結果は [02_experiment_data.md](02_experiment_data.md) の 3-3 節、生の CSV は [data/real/](data/real/README.md)、場面の決まりは [IDS.md](IDS.md) の「計測の場面」。
+
+準備:
+- 線: カメラから 2.0 m 先の、カメラと直角の線。床にテープで、正面の点と ±1.5 m の点に印
+- 台の向き: 人が線の正面に立ったとき、止まった横の指令角が 90° 前後になるように台を回す
+- Ctrl+C は、ログに `pipeline start` が出てから押す。px2 は起動のたびに CSV を空にするので、同じファイル名で起動し直さない
+- ファイル名は `<設定>_<場面>_<回>.csv`（例: `live_s2_a.csv` = PD の S2 の 1 回目）
+
+```bash
+# 🐳
+cd /ros2_ws/work && source install/setup.bash
+./kill_camera_users.sh
+D=bench/results/$(date +%F); mkdir -p $D
+# S1: 横（+1.2 m）から歩いて来て正面で止まり、20 秒立つ
+PREDICT=false TIMING_CSV=$D/live_s1_a.csv PROVIDER=trt ./launch_px.sh
+# S2: 線の上を普通の速さで ±1.5 m 往復（4 往復）。S3: ゆっくり（3 往復）
+PREDICT=false TIMING_CSV=$D/live_s2_a.csv PROVIDER=trt ./launch_px.sh
+PREDICT=false TIMING_CSV=$D/live_s3_a.csv PROVIDER=trt ./launch_px.sh
+# 予測つき PD（既定）は PREDICT を付けない
+TIMING_CSV=$D/fin_s2_a.csv PROVIDER=trt ./launch_px.sh
+# STEP: 正面 2.0 m、横 1.0 m に動かずに立ち、PIR を手で反応させる。カメラが止まったら Ctrl+C
+PREDICT=false TIMING_CSV=$D/live_step_a.csv PROVIDER=trt ./launch_px.sh
+wc -l $D/*.csv                                      # 1 行（見出しだけ）のファイルがないこと
+python3 bench/summarize.py $D --distance-m 2        # 集計（summary.md の「追従」の表）
+```
+
+```bash
+# 🖥 記録を Mac に持ってきて、リポジトリに残す
+scp -r <user>@<jetson>:$REPO/SeamlessTrack/bench/results/<日付> docs/data/real/<日付>
+# docs/data/real/README.md に、ファイル名と設定の対応を書き足す
+```
+
+CSV の主な列: `detected`（検出したか）、`yaw_err_deg` / `pitch_err_deg`（誤差。符号は CONVENTIONS.md）、`cmd_x_deg` / `cmd_y_deg`（送った指令角）、`session_id`（DETECT に入るたびに 1 増える）、`to_watch`（WATCH に戻ったフレームで 1）、`frame_age_ms`（撮ってから処理を始めるまで）、`servo_at_capture_*`（撮影時の指令角）、`target_abs_*`（人の絶対角）、`pred_off_*`（先読みの補正）。
+
+### 10-4. 状態の監視 🟩
 ```bash
 free -h; jtop; sudo tegrastats --interval 500; sudo nvpmodel -q
 ```
@@ -340,9 +372,11 @@ free -h; jtop; sudo tegrastats --interval 500; sudo nvpmodel -q
 ./scripts/install_calib_deps.sh
 # PX を止めてから、モニタか VNC の画面で
 python3 calibration/pir_telemetrix_validate.py     # PIR（SSH でも可）
-python3 calibration/dual_calibrate.py              # サーボ（画面が必要）
-./calibration/run_camera_calib.sh                 # カメラの内部パラメータを作り直すとき（画面が必要。--model stable）
+python3 calibration/servo_check_gui.py             # サーボ 2 軸の動作確認 GUI（tkinter。画面が必要）
+./calibration/run_camera_calib.sh                  # カメラの内部パラメータを作り直すとき（画面が必要。--model stable）
 ```
+
+校正ファイルは `SeamlessTrack/src/px2/weights/calib_result_ir.yaml` の 1 つだけ。`run_camera_calib.sh` は `calibration/calib_result.yaml` を作るので、値を確かめてから `weights/` に置き換えて `./build_px.sh` する。詳しくは [CONVENTIONS.md](CONVENTIONS.md) の 4 節。
 
 ---
 

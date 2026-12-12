@@ -1,10 +1,9 @@
-# 02. 実験データ・ログまとめ — PX on Jetson Orin Nano
+# 02. 実験データ — PX on Jetson Orin Nano
 
-> **注**: この記録は PX4.3 のフォルダ構成（`Docker/docker_enter_jetson.sh`、`Dockerfile.jetson`、`bench/convert_trt.sh`、`setup_serial.sh` など）の時点で書いたもの。
-> PX4.4 で使わなくなった v4.3 のファイルは [PX-v4.3-SensorField（night/pattern-C）](https://github.com/madara-tribe/PX-v4.3-SensorField/tree/night/pattern-C)、今のコマンドは [03_commands.md](03_commands.md) を参照。
+計測で得た値の記録。どのツール・どの状態で取ったかも書いている。単位と座標の決まりは [CONVENTIONS.md](CONVENTIONS.md)。
 
-new-px-rep の構築・計測で得た値の記録（2026-11-17〜18）。
-計測条件が分かるよう、どのツール・どの状態で取ったかも書いている。
+- 1〜6 節は構築のとき(2026-11-17〜18)の値。コマンドやファイル名に PX4.3 の構成のもの(`bench/convert_trt.sh` など)が残っている。今のコマンドは [03_commands.md](03_commands.md)
+- 3-3 節(実機の追従)が今の結果。生の CSV は [data/real/](data/real/README.md)
 
 ---
 
@@ -107,24 +106,26 @@ x11vnc: systemd サービス、active、`127.0.0.1:5900`（localhost のみ）�
 **今の内訳（b）**: GPU 計算 52%、前処理 36%、コピー 11%、後処理 0%。
 → Step 4 で効くのは前処理の GPU 化（3.7 ms）とコピー削減（1.1 ms）。
 
-### 3-3. まだ取っていないデータ
-- CPU（ONNX Runtime 1.14）の基準値：`bench/1_baseline_cpu.sh`
-- 実機（カメラあり）の 1 フレームごとの時間：`TIMING_CSV` / `live_*.csv`
-- 電力・温度：`bench/host_monitor.sh`（tegrastats）
+### 3-3. 実機の追従
 
----
+人まで 2.0 m の線、ループ 31 Hz(30 fps、`CAP_BUFFER=2`)、TensorRT FP16。誤差は検出できたフレームの横の誤差の平均。cm は 2 m 先での換算。
 
-### 3-4. 実機の追従（2026-12-01、`bench/results/live30/`。生データは px-mujoco の `data/real/2026-12-01/`）
+| 日付 | 制御 | 横の目標 | ループ Hz | 推論 ms | S1 指令の変化 | S2 横の誤差(平均 / 95%) | S3 横の誤差 | 見失い |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-01 | PD | 画像の中心 | 31 | 6.2 | 2.4 回/秒 | 3.9°(約 14 cm)/ 7.6° | 2.7°(約 9 cm) | 0 / 9 回 |
+| 2026-12-11 | PD | 主点 | 31 | 6.1 | 2.8 回/秒 | 4.27°(約 15 cm)/ 7.8° | 3.15°(約 11 cm) | 0 / 7 回 |
+| 2026-12-11 | **予測つき PD(既定)** | 主点 | 31 | 6.2 | 4.4 回/秒 | **2.18°(約 8 cm)/ 5.2°** | **1.51°(約 5 cm)** | 0 / 3 回 |
+
+- 予測つき PD の先読みを変えた比較(0.18 秒、縦にも先読み など)は [predictive_pd.md](predictive_pd.md)
+- 見失いは「WATCH に戻った回数 / 撮った回数」
+- 2026-12-01 の台は線に対して約 24°、2026-12-11 は約 10° 回っていた([CONVENTIONS.md](CONVENTIONS.md) の「台の向き」)
 
 | 項目 | 値 |
 |---|---|
-| ループ | 31 Hz（`CAP_BUFFER=2`。バッファ 1 では 14.7 Hz） |
-| ゲイン | Kp 0.15 / Kd 0.3 / 死帯 1.0 / MAX_STEP 3.0 |
-| STEP の遅れ | 人が動いてからカメラが動き出すまで 約 190〜200 ms。その後は約 100 °/s（指令と同じ速さ） |
-| シミュレーションとの一致 | camera.latency_ms 140 で、STEP 210 ms、replay の誤差の比 1.00・相関 0.95、S2M 1.08 倍、S3M 1.11 倍 |
-| 置き方 | 線までの距離 2.0 m。台は線に対して約 24° 回っていた（線の正面 = 指令角 約 114°） |
-| 歩く速さ | S2 0.74 m/s、S3 0.52 m/s（距離 2.0 m とした値） |
-| まだ | S1（止まった人）の比較 |
+| 遅れ(STEP) | 人が動いてからカメラが動き出すまで 約 190〜200 ms。その後は約 100 °/s(指令と同じ速さ)。`data/real/2026-12-01/live_step_*` |
+| 歩く速さ | S2 約 0.74 m/s、S3 約 0.52 m/s(2026-12-01。距離 2.0 m とした値) |
+| ゲイン | PD: Kp 0.15、Kd 0.3、死帯 1.0°。予測つき PD: Kp 0.15、Kd 0.10、死帯 1.2°、先読み 0.12 秒・横だけ。`MAX_STEP` 3.0 |
+| fps | バッファ 1 枚ではカメラが 1 フレームおき(14.7 Hz)になった → `CAP_BUFFER=2` を既定に |
 
 ## 4. メモリ
 
@@ -168,15 +169,3 @@ Swap:           11Gi       1.0Mi        11Gi
 | 13 | `No module named 'telemetrix'` | ホストにライブラリ未導入 | `pip install --user telemetrix pyserial` ほか |
 | 14 | ループが約 15 Hz（`loop_ms` 約 66） | `CAP_BUFFERSIZE=1` でカメラが 1 フレームおき | `CAP_BUFFER=2`（既定にした） |
 | 15 | 30 fps にしたら左右に揺れ、止まるのが遅い | Kp は毎フレーム足し込むので、fps 2 倍で効きも 2 倍 | Kp 0.3 → 0.15（既定にした） |
-
----
-
-## 7. 成果物（パッチ）の対応
-
-| ファイル | 内容 | 状態 |
-|---|---|---|
-| px_jetson.zip | Jetson 用 Dockerfile・起動スクリプト（最初の版） | 以下に統合 |
-| px_gpu_patch.zip | ONNX Runtime GPU 対応（10 ファイル） | 以下に統合 |
-| px_bench_patch.zip | 上 + 計測の仕組み（21 ファイル） | 以下に統合 |
-| **px_trt_patch.zip** | **上 + TensorRT 直接版（24 ファイル）** | **最新。これだけ使えばよい** |
-| login_ori.txt | Jetson への接続手順（Tailscale / VNC / ssh config） | 現役 |

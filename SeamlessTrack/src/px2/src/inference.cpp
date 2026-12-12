@@ -171,16 +171,16 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
   pitch_axis_.reset(0.0);
 
   // -------------------- 予測つき PD --------------------
-  //   predict_enable : true で有効（既定 false = 今までと同じ）
-  //   predict_lead_s : 先読みの時間（秒）。シミュレーションの目安は、カメラの遅れ 60 ms で 0.10
+  //   predict_enable : true で有効。このパラメータの既定は false（PD だけ）だが、
+  //                    launch_px.sh の既定は true（PREDICT=true）
+  //   predict_lead_s : 先読みの時間（秒）。launch_px.sh の既定は 0.12
   //   有効にするときは servo_lag_ms も合わせて設定すること（撮影時の指令角を正しく引くため。
-  //   目安 = カメラの遅れ + シリアル + PWM 半周期 + サーボの応答 + 10 ms。シミュレーションの推定で
-  //   87 ms）
+  //   目安 = カメラの遅れ 140 + シリアル 2 + PWM 半周期 10 + サーボの応答 5 + 10 = 167 ms）
   //   predict_pitch  : 縦の軸にも先読みを足すか（既定 false = 横だけ）。2026-12-11 の実機で、
   //                    止まった人の前で縦の指令が揺れた（枠の上下の揺れを速度と見なすため）
   // -------------------- 横の目標 --------------------
   //   yaw_target : "principal"（既定。校正の主点 cx = 光軸）
-  //                または "image"（画像の中心。2026-12-03 までの動き）
+  //                または "image"（画像の中心。旧の動き）
   {
     const std::string yaw_target = declare_parameter<std::string>("yaw_target", "principal");
     if (yaw_target != "principal" && yaw_target != "image") {
@@ -204,7 +204,7 @@ OnnxInferenceNode::OnnxInferenceNode() : Node("px2") {
         get_logger(),
         "px2: predict_enable=true but servo_lag_ms=0. The captured servo angle is looked up "
         "without the camera/servo delay, so the predicted offset will be biased. "
-        "Set SERVO_LAG_MS (about 87 ms in the simulation estimate; measure it on the real unit).");
+        "Set SERVO_LAG_MS (launch_px.sh uses 167 ms; see docs/predictive_pd.md).");
   }
 
   // -------------------- publishers/subscribers --------------------

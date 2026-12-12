@@ -9,7 +9,7 @@ cd "$(dirname "$0")"
 DEV="${DEV:-/dev/video/pir_camera}"
 python3 capture_calib_images.py --device "$DEV" --cols 9 --rows 6 --square-size-mm 25 \
   --out captures_ir --auto --auto-interval 2.0
-# --model stable: fx=fy、接線歪み 0、k3=0(2026-11-30 の calib_new_stable.yaml はこれで作った)
+# --model stable: fx=fy、接線歪み 0、k3=0(今の weights/calib_result_ir.yaml はこれで作った。2026-11-30)
 python3 run_camera_calibration.py --images captures_ir --glob '*.png,*.jpg' \
   --cols 9 --rows 6 --square-size-mm 25 --model stable --out calib_result.yaml
 echo "確かめてから: cp calib_result.yaml ../SeamlessTrack/src/px2/weights/calib_result_ir.yaml"

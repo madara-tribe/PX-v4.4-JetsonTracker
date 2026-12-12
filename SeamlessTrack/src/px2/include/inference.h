@@ -133,7 +133,7 @@ private:
   double servo_lag_ms_ = 0.0;
   vision::CameraCalib calib_;
 
-  // 予測つき PD（パラメータ predict_enable。false なら今までと同じ動き）。
+  // 予測つき PD（パラメータ predict_enable。false なら PD だけ）。
   // 人の絶対角（撮影時の指令角 + 誤差）をカルマンフィルタに通し、先読みした分を誤差に足す。
   bool predict_enable_ = false;
   control::PredictivePd predictor_;

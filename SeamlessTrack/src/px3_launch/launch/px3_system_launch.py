@@ -40,9 +40,9 @@ def generate_launch_description():
     arg_save_dir = DeclareLaunchArgument("save_dir", default_value="")
     # サーボが指令に追いつくまでの遅れ（ms）。指令角の履歴を引くときに使う
     arg_servo_lag = DeclareLaunchArgument("servo_lag_ms", default_value="0.0")
-    # 予測つき PD（人の絶対角から速度を推定し、先読みした分を誤差に足す）。既定は無効
+    # 予測つき PD（人の絶対角から速度を推定し、先読みした分を誤差に足す）。この launch の既定は無効、launch_px.sh の既定は有効（PREDICT=true）
     arg_pred_enable = DeclareLaunchArgument("predict_enable", default_value="false")
-    # 横の目標: principal = 校正の主点（光軸。既定）、image = 画像の中心（2026-12-03 までの動き）
+    # 横の目標: principal = 校正の主点（光軸。既定）、image = 画像の中心（旧の動き）
     arg_yaw_target = DeclareLaunchArgument("yaw_target", default_value="principal")
     arg_pred_lead = DeclareLaunchArgument("predict_lead_s", default_value="0.1")
     # 縦の軸にも先読みを足すか（既定 false = 横だけ。2026-12-11 の実機で縦が揺れたため）

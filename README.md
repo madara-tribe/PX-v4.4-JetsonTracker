@@ -35,7 +35,9 @@ Errors are the horizontal angle px2 computes between the calibrated principal po
 centre, averaged over all detected frames (S1 includes walking in to the standing position). PD only: S1 1 run, S2 and S3
 3 runs each. Predictive PD: 1 run each, lead 0.12 s, KD 0.10, dead zone 1.2°, horizontal axis only.
 
-Details: [docs/02_experiment_data.md](docs/02_experiment_data.md), roadmap and measurement plan: [docs/05_roadmap_2026-11-19.md](docs/05_roadmap_2026-11-19.md), predictive PD: [docs/07_predictive_pd_2026-11-29.md](docs/07_predictive_pd_2026-11-29.md) (Japanese).
+Centimetres are at 2 m ([docs/CONVENTIONS.md](docs/CONVENTIONS.md)). Details: [docs/02_experiment_data.md](docs/02_experiment_data.md), raw CSV logs: [docs/data/real/](docs/data/real/README.md), predictive PD: [docs/predictive_pd.md](docs/predictive_pd.md) (Japanese).
+
+Still open (see [docs/IDS.md](docs/IDS.md)): ID tracking so it does not switch to another person (stage 11); 720p by default, a person-only model and a serial-receive fix (stage 10); sturdier wiring (stage 8).
 
 ## System
 
@@ -55,7 +57,7 @@ px3 ──Telemetrix──▶ Arduino D10 / D9 ─▶ pan / tilt servos
 | Inference | ONNX Runtime CPU | **TensorRT FP16 / FP32**, or ONNX Runtime CPU, chosen at launch (`PROVIDER`) |
 | Time per frame | — | 10.3 ms end-to-end with FP16 (CPU: ~88 ms) |
 | Camera | Frames read in the control loop | Separate capture thread; only the newest frame is used (less latency). Frame rate held at 30 fps in the dark (`CAM_FIXED_FPS`, `CAP_BUFFER=2`) |
-| Prediction | — | Optional predictive PD (`PREDICT`, default off): a per-axis constant-velocity Kalman filter estimates the person's angular velocity and leads the error by `PREDICT_LEAD_S`, to make up for the camera-to-servo delay. Matches the Python reference in unit tests |
+| Prediction | — | Predictive PD (`PREDICT`, on by default): a per-axis constant-velocity Kalman filter estimates the person's angular velocity and leads the error by `PREDICT_LEAD_S`, to make up for the camera-to-servo delay. Matches the Python reference in unit tests |
 | PIR wake-up | Rising edge (could be missed) | Current level: wakes while PIR is HIGH (F25), with a re-wake delay |
 | Return to WATCH | After N frames without detection | After `LOST_TIMEOUT` seconds |
 | ROS 2 / container | Foxy, Docker on x86 | Humble, Docker on L4T (JetPack r36.4) |
@@ -94,7 +96,7 @@ SeamlessTrack/     ROS 2 workspace (mounted at /ros2_ws/work in the container)
 scripts/           Host-side helpers for the Jetson (setup, performance mode, image backup, ...)
 calibration/       PIR / servo checks and camera intrinsics (calib_result_ir.yaml) tools (run on the Jetson host; run_camera_calib.sh)
 ci_checks/         CI checks (run_local.sh runs them locally)
-docs/              Wiring, build log, experiment data, command reference
+docs/              Wiring, experiment data, command reference, conventions, ID index, raw logs (data/real/), archive
 ```
 
 ---
@@ -192,8 +194,8 @@ PROVIDER=trt TRT_FP16=false ./launch_px.sh    # GPU: TensorRT FP32
 | `MODEL_PATH` / `CALIB_PATH` | Model and calibration files (empty = `install/px2/share/px2/weights/`) | empty |
 | `SERVO_LAG_MS` | Delay from capture until the servo moves (ms), used for the `servo_at_capture_*` CSV columns | `167.0` (`0.0` if `PREDICT=false`) |
 | `REWAKE_DELAY_MS` | After returning to WATCH, do not wake again for this long even if the PIR stays HIGH | `1000` |
-| `YAW_TARGET` | Horizontal target: `principal` = calibrated principal point (optical axis), `image` = image centre (behaviour before 2026-12-04). With the current calibration the principal point is about 57 px right of the centre (about 2.8°). Tracking speed and jitter do not change | `principal` |
-| `PREDICT` | `true` = predictive PD: estimate the person's angular velocity and add the lead to the error ([docs/07](docs/07_predictive_pd_2026-11-29.md)). `false` = PD only | `true` |
+| `YAW_TARGET` | Horizontal target: `principal` = calibrated principal point (optical axis), `image` = image centre (old behaviour). With the current calibration the principal point is about 57 px right of the centre (about 2.8°). Tracking speed and jitter do not change | `principal` |
+| `PREDICT` | `true` = predictive PD: estimate the person's angular velocity and add the lead to the error ([docs/predictive_pd.md](docs/predictive_pd.md)). `false` = PD only | `true` |
 | `PREDICT_LEAD_S` | Lead time (s). Simulation tuning gave 0.18; on the robot (2026-12-11) 0.12 removed the horizontal jitter in front of a standing person | `0.12` |
 | `PREDICT_PITCH` | `true` = also add the lead on the vertical axis. On the robot this made the vertical command jitter in front of a standing person | `false` |
 
@@ -251,13 +253,13 @@ Run the same checks locally: `./ci_checks/run_local.sh` (`--fix` applies formatt
 | File | Contents |
 |---|---|
 | [docs/WIRING.md](docs/WIRING.md) | Wiring diagram and pin tables |
-| [docs/01_conversation_log.md](docs/01_conversation_log.md) | Build log: what was done, what went wrong, how it was fixed |
-| [docs/02_experiment_data.md](docs/02_experiment_data.md) | Environment, benchmark results, error list |
-| [docs/03_commands.md](docs/03_commands.md) | Command reference by task |
-| [docs/04_fix_log_2026-11-19.md](docs/04_fix_log_2026-11-19.md) | Record of fixes F01–F27: behavior changes, where each fix is, checklist (Japanese) |
-| [docs/05_roadmap_2026-11-19.md](docs/05_roadmap_2026-11-19.md) | Improvement roadmap: issues, done and open fixes, next stages (Japanese) |
-| [docs/06_review_of_fixes_F01-F17.md](docs/06_review_of_fixes_F01-F17.md) | Review of fixes F01–F17 and how each point was handled (Japanese) |
-| [docs/07_predictive_pd_2026-11-29.md](docs/07_predictive_pd_2026-11-29.md) / [predictive_pd_explained.pdf](docs/predictive_pd_explained.pdf) | Predictive PD: what was added, how it works, parameters, tests (Japanese) |
+| [docs/02_experiment_data.md](docs/02_experiment_data.md) | Environment, measurements (inference speed, tracking on the hardware), error list |
+| [docs/03_commands.md](docs/03_commands.md) | Command reference by task, including how to record tracking runs |
+| [docs/predictive_pd.md](docs/predictive_pd.md) / [predictive_pd_explained.pdf](docs/predictive_pd_explained.pdf) | Predictive PD: how it works, parameters, the comparison that set the defaults, tests |
+| [docs/CONVENTIONS.md](docs/CONVENTIONS.md) | Conventions: controller names (PD / predictive PD), coordinates and signs, units (degrees vs cm), which calibration file is used |
+| [docs/IDS.md](docs/IDS.md) | Index of IDs (fixes F01–F27, issues 1–28, stages 1–13, review points, test scenarios) with their current status |
+| [docs/data/real/](docs/data/real/README.md) | Raw tracking logs from the hardware (CSV, 2026-12-01 and 2026-12-11) and what each file name means |
+| [docs/ARCHIVE.md](docs/ARCHIVE.md) | Past records (build log, fix log, review, roadmap), kept as written at the time |
 
 The documents in `docs/` are written in Japanese. Files from v4.3 that are no longer used in v4.4 are in [PX-v4.3-SensorField (night/pattern-C)](https://github.com/madara-tribe/PX-v4.3-SensorField/tree/night/pattern-C).
 

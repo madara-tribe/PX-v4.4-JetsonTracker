@@ -189,7 +189,6 @@ PROVIDER=trt TRT_FP16=false ./launch_px.sh    # GPU: TensorRT FP32
 | `CAP_BUFFER` | Frames buffered by the camera driver (0 = leave as is). With 1 this camera drops every other frame (about 15 fps) | `2` |
 | `CAM_FIXED_FPS` | `true` = run `v4l2-ctl ... exposure_dynamic_framerate=0` before launch so the frame rate does not drop in the dark | `true` |
 | `CAMERA_DEV` | Camera device | `/dev/video/pir_camera` |
-| `LATEST_FRAME` | `true` = read the camera in a separate thread and use only the newest frame | `true` |
 | `SAVE_DIR` | Where detected frames are saved | `SeamlessTrack/frames` |
 | `MODEL_PATH` / `CALIB_PATH` | Model and calibration files (empty = `install/px2/share/px2/weights/`) | empty |
 | `SERVO_LAG_MS` | Delay from capture until the servo moves (ms), used for the `servo_at_capture_*` CSV columns | `167.0` (`0.0` if `PREDICT=false`) |
@@ -241,8 +240,8 @@ See the "SSH / Tailscale / VNC" section of [docs/03_commands.md](docs/03_command
 |---|---|
 | `cpp-ci` | clang-format (v14) on `SeamlessTrack/src` |
 | `python-lint` | ruff format / lint and unit tests |
-| `px-parameter-contract` | Launch-file and C++ parameters stay in sync |
-| `colcon-build` | Full ROS 2 build (ONNX Runtime C++ SDK from NuGet; TensorRT is not available in CI, so the `trt` provider is compiled out) |
+| `px-parameter-contract` | Launch-file and C++ parameters stay in sync, and the values `launch_px.sh` passes by default equal the launch-file defaults |
+| `colcon-build` | Full ROS 2 build and `colcon test` (ONNX Runtime C++ SDK from NuGet; TensorRT is not available in CI, so the `trt` provider is compiled out). Tests: predictive PD matches the Python reference, replaying the hardware logs in `docs/data/real/` through the controller gives the recorded commands, timing-CSV format |
 
 Run the same checks locally: `./ci_checks/run_local.sh` (`--fix` applies formatting). Requires uv and clang-format 14 (`pip install clang-format==14.0.6`).
 

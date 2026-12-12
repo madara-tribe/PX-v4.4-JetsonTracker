@@ -20,8 +20,8 @@ from pathlib import Path
 DEFAULT_LAUNCH_PATH = Path("SeamlessTrack/src/px3_launch/launch/px3_system_launch.py")
 DEFAULT_CPP_SOURCES: dict[str, tuple[Path, ...]] = {
     "px2": (
-        Path("SeamlessTrack/src/px2/src/inference.cpp"),
-        Path("SeamlessTrack/src/px2/include/inference.h"),
+        Path("SeamlessTrack/src/px2/src/px2_params.cpp"),
+        Path("SeamlessTrack/src/px2/include/px2_params.hpp"),
     ),
     "px3": (
         Path("SeamlessTrack/src/px3/src/px3_servo_node.cpp"),

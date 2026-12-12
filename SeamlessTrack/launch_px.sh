@@ -25,12 +25,10 @@
 #                   1 にすると fps が半分になる（2026-12-01 の計測: ELP の IR カメラ、1920x1080 MJPG で
 #                   buffer=1 は loop 約 67 ms = 15 Hz、buffer=2 は約 32 ms = 30 Hz。age はどちらも 0.7 ms）。
 #                   px2 が 1 つのバッファを使っている間に届いたフレームは置き場所がなく捨てられるため。
-#                   LATEST_FRAME=true なら別スレッドが読み続けるので、2 にしても古いフレームは溜まらない
+#                   px2 は別スレッドでカメラを読み続けるので、2 にしても古いフレームは溜まらない
 #    CAM_FIXED_FPS  true = 起動前に v4l2-ctl で exposure_dynamic_framerate=0 にする（既定）。
 #                   暗い所で自動露出がフレームの間隔を延ばして fps が落ちるのを防ぐ。
 #                   再起動やカメラの抜き差しで戻るので、毎回起動時に設定する。v4l2-ctl が無ければ飛ばす
-#    LATEST_FRAME   true = 別スレッドでカメラを読み続け、最新の 1 枚だけを使う（既定）
-#                   false = 以前と同じ読み方
 #    SERVO_LAG_MS   サーボが指令に追いつくまでの遅れ（ms）。CSV の servo_at_capture_* に効く。
 #                   PREDICT=true のときは制御にも効く（撮影時の指令角を引く）。
 #                   カメラの遅れ + シリアル + PWM 半周期 + サーボの応答 + 10 ms が目安
@@ -75,7 +73,6 @@ ACTIVE_FPS="${ACTIVE_FPS:-30.0}"
 CAP_BUFFER="${CAP_BUFFER:-2}"
 CAM_FIXED_FPS="${CAM_FIXED_FPS:-true}"
 CAMERA_DEV="${CAMERA_DEV:-/dev/video/pir_camera}"
-LATEST_FRAME="${LATEST_FRAME:-true}"
 YAW_TARGET="${YAW_TARGET:-principal}" # 横の目標: principal = 校正の主点（光軸）、image = 画像の中心（旧）
 PREDICT_LEAD_S="${PREDICT_LEAD_S:-0.12}"
 PREDICT_PITCH="${PREDICT_PITCH:-false}" # true = 縦の軸にも先読みを足す（既定は横だけ）
@@ -104,10 +101,10 @@ fi
 [[ -n "${TRT_ENGINE}" ]] && echo "INFO: TensorRT engine = ${TRT_ENGINE}"
 echo "INFO: control KP=${KP} KD=${KD} MAX_STEP=${MAX_STEP} DEAD_ZONE=${DEAD_ZONE} LOST_TIMEOUT=${LOST_TIMEOUT}"
 echo "INFO: predict=${PREDICT} predict_lead_s=${PREDICT_LEAD_S} predict_pitch=${PREDICT_PITCH} servo_lag_ms=${SERVO_LAG_MS} yaw_target=${YAW_TARGET}"
-echo "INFO: camera ${ACTIVE_W}x${ACTIVE_H} @ ${ACTIVE_FPS} buffer=${CAP_BUFFER} latest_frame=${LATEST_FRAME} save_frames=${SAVE_FRAMES}"
+echo "INFO: camera ${ACTIVE_W}x${ACTIVE_H} @ ${ACTIVE_FPS} buffer=${CAP_BUFFER} save_frames=${SAVE_FRAMES}"
 
 # 暗い所で自動露出が fps を下げないようにする（カメラを開く前に設定する）
-if [[ "${CAM_FIXED_FPS}" == "true" ]]; then
+if [[ "${PX_LAUNCH_DRY_RUN:-0}" != "1" && "${CAM_FIXED_FPS}" == "true" ]]; then
   if command -v v4l2-ctl >/dev/null 2>&1; then
     if v4l2-ctl -d "${CAMERA_DEV}" -c exposure_dynamic_framerate=0 2>/dev/null; then
       echo "INFO: ${CAMERA_DEV} exposure_dynamic_framerate=0"
@@ -126,7 +123,12 @@ EXTRA_ARGS=()
 [[ -n "${MODEL_PATH}" ]] && EXTRA_ARGS+=("model_path:=${MODEL_PATH}")
 [[ -n "${CALIB_PATH}" ]] && EXTRA_ARGS+=("calib_path:=${CALIB_PATH}")
 
-ros2 launch px3_launch px3_system_launch.py \
+# PX_LAUNCH_DRY_RUN=1: ros2 launch を実行せず、渡す引数を 1 行に 1 つ表示する
+#   （CI の ci_checks/check_launch_sh_defaults.py が、launch ファイルの既定と同じかを確かめる）
+LAUNCH_CMD=(ros2 launch px3_launch px3_system_launch.py)
+[[ "${PX_LAUNCH_DRY_RUN:-0}" == "1" ]] && LAUNCH_CMD=(printf '%s\n')
+
+"${LAUNCH_CMD[@]}" \
   camera_path:=${CAMERA_DEV} \
   serial_port:=/dev/ttyACM0 \
   baudrate:=115200 \
@@ -136,12 +138,10 @@ ros2 launch px3_launch px3_system_launch.py \
   xmax:=150.0 xmin:=30.0 \
   ymax:=130.0 ymin:=50.0 \
   save_frames:=${SAVE_FRAMES} \
-  watch_fps:=2.0 \
   active_width:=${ACTIVE_W} \
   active_height:=${ACTIVE_H} \
   active_fps:=${ACTIVE_FPS} \
   capture_buffer_size:=${CAP_BUFFER} \
-  capture_thread:=${LATEST_FRAME} \
   save_dir:=${SAVE_DIR} \
   servo_lag_ms:=${SERVO_LAG_MS} \
   predict_enable:=${PREDICT} \

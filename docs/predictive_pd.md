@@ -48,8 +48,9 @@ cm は 2 m 先での換算。
 | 場所 | 中身 |
 | --- | --- |
 | `src/px2/include/control/predictive_pd.hpp` | 等速度のカルマンフィルタ(軸ごと)と、補正を出す `PredictivePd`。ROS にも OpenCV にも依存しない |
-| `src/px2/src/inference.cpp` | パラメータの宣言、DETECT に入るときの初期化、補正を誤差に足してから PD へ、検出しないフレームで `onMiss`、CSV の `pred_off_x_deg` / `pred_off_y_deg` |
-| `src/px2/include/inference.h` | メンバ `predict_enable_`、`predictor_` |
+| `src/px2/include/control/tracking_controller.hpp` | 1 フレーム分の制御。DETECT に入るときの初期化、補正を誤差に足してから死帯の判定と PD へ、検出しないフレームで `onMiss` |
+| `src/px2/src/px2_params.cpp` | パラメータの宣言(`predict_*`、`servo_lag_ms`) |
+| `src/px2/src/px2_node.cpp` | 撮影時の指令角を履歴から引いて制御に渡す。CSV の `pred_off_x_deg` / `pred_off_y_deg`(`io/timing_csv.hpp`) |
 | `src/px3_launch/launch/px3_system_launch.py` | launch 引数(`predict_*`) |
 | `launch_px.sh` | `PREDICT`、`PREDICT_LEAD_S`、`PREDICT_PITCH`、`PREDICT` に合わせた `KD`・`DEAD_ZONE`・`SERVO_LAG_MS` の既定 |
 | `src/px2/tests/` | Python の実装との一致テスト(`predictive_pd_parity.cpp`、正解データ 3 つ、作り直しの `gen_predictive_pd_golden.py`) |

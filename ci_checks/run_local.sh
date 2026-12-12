@@ -29,4 +29,6 @@ uv run python ci_checks/check_px_parameter_contract.py \
   --allow-embedded-route "px2:px3=serial_port,baudrate,x_center_deg,y_center_deg,pir_pin" \
   --allow-default-override px2.device_path \
   --report /tmp/px-parameter-contract-report.md
+echo "== launch_px.sh defaults"
+uv run python ci_checks/check_launch_sh_defaults.py --repo-root .
 echo "ALL CHECKS PASSED"

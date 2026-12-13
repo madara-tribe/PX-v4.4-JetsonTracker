@@ -247,6 +247,7 @@ Tailscale と SSH で、どのネットワークからでも入れる。VNC は 
 
 | ファイル | 内容 |
 |---|---|
+| [docs/system_overview.md](docs/system_overview.md) | 全体の流れ(英語): PIR・Arduino・px3・watch_node・px2 の受け持ち、起動の順番、WATCH と DETECT の切り替え、毎フレームのループ、遅れ、うまく動かないときに見るところ |
 | [docs/WIRING.md](docs/WIRING.md) | 配線図と接続表 |
 | [docs/02_experiment_data.md](docs/02_experiment_data.md) | 環境・計測結果（推論の速さ、実機の追従）・エラー一覧 |
 | [docs/03_commands.md](docs/03_commands.md) | 用途別のコマンド集（実機の追従の記録のとり方を含む） |

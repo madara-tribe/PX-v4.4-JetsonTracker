@@ -251,6 +251,7 @@ Run the same checks locally: `./ci_checks/run_local.sh` (`--fix` applies formatt
 
 | File | Contents |
 |---|---|
+| [docs/system_overview.md](docs/system_overview.md) | The whole system in one place: who does what (PIR, Arduino, px3, watch_node, px2), start-up, WATCH ⇄ DETECT, the per-frame loop, the delays, troubleshooting |
 | [docs/WIRING.md](docs/WIRING.md) | Wiring diagram and pin tables |
 | [docs/02_experiment_data.md](docs/02_experiment_data.md) | Environment, measurements (inference speed, tracking on the hardware), error list |
 | [docs/03_commands.md](docs/03_commands.md) | Command reference by task, including how to record tracking runs |
